@@ -198,7 +198,8 @@ export default function AdminRequests({ filmsCount = 0 }) {
 
         <div className="mt-4 border border-[#DCD7CE] bg-white/60 px-3.5 py-2.5 flex items-center justify-between gap-4">
           <span className="text-[11px] text-[#52574F]">
-            <b className="font-semibold text-[#141614]">{stats.approved}</b> ממתינים לניקוד
+            <b className="font-semibold text-[#141614]">{stats.approved}</b>{' '}
+            {stats.approved === 1 ? 'ממתין לניקוד' : 'ממתינים לניקוד'}
           </span>
         </div>
 

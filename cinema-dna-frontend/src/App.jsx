@@ -529,7 +529,7 @@ function App() {
     const timer = setTimeout(() => {
       searchFilms(searchQuery.trim())
         .then((rows) => {
-          if (alive) setTmdbResults(rows.slice(0, 5));
+          if (alive) setTmdbResults(rows.slice(0, 4));
         })
         .catch(() => {
           if (alive) setTmdbResults([]);
