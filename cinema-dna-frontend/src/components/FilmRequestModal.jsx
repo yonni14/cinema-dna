@@ -139,6 +139,28 @@ function FilmRequestModal({ isOpen, onClose, initialFilm = null, initialQuery = 
     setHp('');
   }, [isOpen, initialFilm, initialQuery]);
 
+  // Film details (director, runtime) for a film picked in the header dropdown.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    if (!film || !film.tmdb_id || film.director) return undefined;
+    let alive = true;
+    fetchFilmDetails(film.tmdb_id)
+      .then((details) => {
+        if (!alive || !details) return;
+        setFilm((prev) =>
+          prev && prev.tmdb_id === details.tmdb_id
+            ? { ...prev, ...details, title: prev.title || details.title }
+            : prev
+        );
+      })
+      .catch(() => {
+        /* director stays empty */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [isOpen, film?.tmdb_id, film?.director]);
+
   // Search inside the modal (pick view).
   useEffect(() => {
     if (!isOpen || view !== 'pick') return undefined;
@@ -170,7 +192,7 @@ function FilmRequestModal({ isOpen, onClose, initialFilm = null, initialQuery = 
 
   if (!isOpen) return null;
 
-  const pickResult = async (result) => {
+  const pickResult = (result) => {
     const match = findCorpusMovie(allMovies, result);
     if (match) {
       onClose();
@@ -179,14 +201,6 @@ function FilmRequestModal({ isOpen, onClose, initialFilm = null, initialQuery = 
     }
     setFilm(result);
     setView('request');
-    if (!result.director) {
-      try {
-        const details = await fetchFilmDetails(result.tmdb_id);
-        if (details) setFilm((prev) => ({ ...prev, ...details, title: prev.title || details.title }));
-      } catch {
-        /* director stays empty */
-      }
-    }
   };
 
   const submit = async () => {
@@ -228,7 +242,7 @@ function FilmRequestModal({ isOpen, onClose, initialFilm = null, initialQuery = 
 
   return (
     <Overlay onClose={onClose} align="bottom">
-      <div className="bg-[#F7F5F0] border border-[#DCD7CE] shadow-2xl w-full max-w-[460px] md:max-w-[560px] max-h-[92vh] flex flex-col border-t md:border">
+      <div className={`bg-[#F7F5F0] border border-[#DCD7CE] shadow-2xl w-full max-h-[92vh] flex flex-col border-t md:border ${view === 'sent' ? 'max-w-[460px]' : 'max-w-[460px] md:max-w-[560px]'}`}>
         <div className="flex items-start justify-between px-5 py-4 border-b border-[#DCD7CE]">
           <div className="text-sm font-semibold text-[#141614]">{TITLE_REQUEST}</div>
           <button type="button" onClick={onClose} aria-label="סגור" className="text-[#858A81] hover:text-[#141614] p-0.5 cursor-pointer">
@@ -242,7 +256,9 @@ function FilmRequestModal({ isOpen, onClose, initialFilm = null, initialQuery = 
             <div className="inline-block mt-5 border border-[#DCD7CE] bg-[#EFECE4] px-4 py-2.5 font-mono-tech text-[10px] tracking-[0.16em] text-[#52574F] uppercase" dir="ltr">
               REQUEST {String(ticket?.id ?? 0).padStart(4, '0')} · PENDING
             </div>
-            <div className="text-[11px] text-[#52574F] mt-4">התבקש {ticket?.count ?? 1} פעמים</div>
+            <div className="text-[11px] text-[#52574F] mt-4">
+              {ticket?.count > 1 ? `התבקש ${ticket.count} פעמים` : 'התבקש פעם אחת'}
+            </div>
           </div>
         ) : view === 'pick' ? (
           <div className="px-5 py-5 overflow-y-auto">
