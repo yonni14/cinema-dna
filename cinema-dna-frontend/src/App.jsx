@@ -414,7 +414,12 @@ function App() {
   // אפשרויות סינון מתוך המאגר עצמו: כל שפה שקיימת בסרט אחד לפחות, עם מספר הסרטים
   const languageOptions = useMemo(() => {
     const counts = new Map();
-    allMovies.forEach((m) => (m.languages || []).forEach((l) => counts.set(l, (counts.get(l) || 0) + 1)));
+    allMovies.forEach((m) => {
+      // ממוזג לפי התווית בעברית: כמה ערכי מקור לאותה שפה אינם יוצרים שני צ'יפים
+      new Set((m.languages || []).map(heLanguage)).forEach((label) =>
+        counts.set(label, (counts.get(label) || 0) + 1)
+      );
+    });
     return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [allMovies]);
 
@@ -758,7 +763,7 @@ function App() {
     }
 
     if (selectedLanguages.length) {
-      result = result.filter((m) => (m.languages || []).some((l) => selectedLanguages.includes(l)));
+      result = result.filter((m) => (m.languages || []).some((l) => selectedLanguages.includes(heLanguage(l))));
     }
 
     result = result.filter((m) => {
@@ -1207,7 +1212,7 @@ function App() {
                     : 'bg-transparent border-[#DCD7CE] text-[#52574F] hover:border-[#141614]'
                 }`}
               >
-                {heLanguage(lang)}
+                {lang}
                 <span className={`font-mono-tech text-[9px] mr-1.5 ${isOn ? 'text-[#B9BDB6]' : 'text-[#858A81]'}`}>
                   {count}
                 </span>
@@ -2345,7 +2350,7 @@ function App() {
 
                             {movie.countries && movie.countries.length > 0 && (
                               <div className="text-[11px] text-[#52574F] leading-relaxed">
-                                {movie.countries.map(heCountry).join(' · ')}
+                                {[...new Set(movie.countries.map(heCountry))].join(' · ')}
                               </div>
                             )}
 
