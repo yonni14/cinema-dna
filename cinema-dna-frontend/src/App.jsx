@@ -7,6 +7,9 @@ import { THEME_TRANSLATIONS } from './themes';
 import WeightsSettingsModal from './components/WeightsSettingsModal';
 import RatingSuggestionModal from './components/RatingSuggestionModal';
 import TheoryPage from './components/TheoryPage';
+import FilmRequestModal, { InCorpusModal } from './components/FilmRequestModal';
+import AdminRequests from './components/AdminRequests';
+import { findCorpusMovie, searchFilms, TMDB_POSTER_THUMB } from './filmRequest';
 
 // חלוקת 12 הצירים ל-3 קטגוריות
 // כותרות לשינוי בקלות: אזור תגיות סינון התוכן לצפייה, וקטגוריה 02 (בסרגל הצד, בגרפים ובפירוט; כוללת בסרגל גם אלימות ומיניות)
@@ -201,6 +204,12 @@ function App() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
+  // בקשת הוספת סרט למאגר (חיפוש TMDB → בקשה → אישור בהמשך)
+  const [tmdbResults, setTmdbResults] = useState([]);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestFilm, setRequestFilm] = useState(null);
+  const [requestQuery, setRequestQuery] = useState('');
+  const [corpusTarget, setCorpusTarget] = useState(null);
   const [displayLimit, setDisplayLimit] = useState(40);
   const [loading, setLoading] = useState(true);
   const [numFilters, setNumFilters] = useState({});
@@ -221,8 +230,12 @@ function App() {
   // תגיות סינון תוכן לצפייה (שער בוליאני קשיח על שדות peak_*)
   const [contentFilters, setContentFilters] = useState(DEFAULT_CONTENT_FILTERS);
   const [isSensitivityOpen, setIsSensitivityOpen] = useState(false);
-  const pageFromPath = () => window.location.pathname.replace(/\/$/, '') === '/theory'
-    ? 'theory' : 'home';
+  const pageFromPath = () => {
+    const path = window.location.pathname.replace(/\/$/, '');
+    if (path === '/theory') return 'theory';
+    if (path === '/admin') return 'admin';
+    return 'home';
+  };
   const [currentPage, setCurrentPage] = useState(pageFromPath);
   const navigateToPage = (page) => {
     const path = page === 'home' ? '/' : `/${page}`;
@@ -502,6 +515,50 @@ function App() {
       directors: Array.from(directorSet.values()).slice(0, 4),
     };
   }, [searchQuery, allMovies]);
+
+  // חיפוש TMDB מוצג רק כשהחיפוש המקומי לא מצא סרטים
+  const tmdbSearchEnabled =
+    searchQuery.trim().length >= 2 && searchDropdownData.movies.length === 0;
+
+  useEffect(() => {
+    if (!tmdbSearchEnabled) {
+      setTmdbResults([]);
+      return undefined;
+    }
+    let alive = true;
+    const timer = setTimeout(() => {
+      searchFilms(searchQuery.trim())
+        .then((rows) => {
+          if (alive) setTmdbResults(rows);
+        })
+        .catch(() => {
+          if (alive) setTmdbResults([]);
+        });
+    }, 350);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [searchQuery, tmdbSearchEnabled]);
+
+  const openRequestForQuery = (q) => {
+    setRequestFilm(null);
+    setRequestQuery(q || '');
+    setRequestOpen(true);
+    setShowSearchDropdown(false);
+  };
+
+  const handleTmdbPick = (result) => {
+    const match = findCorpusMovie(allMovies, result);
+    setShowSearchDropdown(false);
+    if (match) {
+      setCorpusTarget(match);
+      return;
+    }
+    setRequestFilm(result);
+    setRequestQuery('');
+    setRequestOpen(true);
+  };
 
   const directorStats = useMemo(() => {
     if (!selectedDirector || !allMovies.length || !schema.length) return null;
@@ -1241,6 +1298,10 @@ function App() {
     </div>
   );
 
+  if (currentPage === 'admin') {
+    return <AdminRequests filmsCount={allMovies.length} />;
+  }
+
   return (
     <div className="min-h-screen bg-[#F7F5F0] text-[#141614]">
       {/* HEADER */}
@@ -1286,7 +1347,9 @@ function App() {
 
           {showSearchDropdown &&
             (searchDropdownData.movies.length > 0 ||
-              searchDropdownData.directors.length > 0) && (
+              searchDropdownData.directors.length > 0 ||
+              tmdbResults.length > 0 ||
+              searchQuery.trim().length >= 2) && (
               <div className="absolute z-50 w-full mt-[1px] bg-[#F7F5F0] border border-[#B2ACA0] shadow-sm rounded-none max-h-80 overflow-y-auto">
                 {searchDropdownData.movies.length > 0 && (
                   <div>
@@ -1339,6 +1402,61 @@ function App() {
                       </button>
                     ))}
                   </div>
+                )}
+
+                {tmdbResults.length > 0 && (
+                  <div>
+                    <div
+                      className="px-3 py-1.5 border-y border-[#DCD7CE] font-mono-tech text-[9px] tracking-widest text-[#858A81] uppercase"
+                      dir="ltr"
+                    >
+                      NOT IN CORPUS · TMDB · {tmdbResults.length} RESULTS
+                    </div>
+                    {tmdbResults.map((r) => (
+                      <button
+                        key={r.tmdb_id}
+                        type="button"
+                        onClick={() => handleTmdbPick(r)}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 text-right hover:bg-[#EFECE4] border-b border-[#DCD7CE]/60 last:border-b-0 cursor-pointer transition-colors"
+                      >
+                        {r.poster_path ? (
+                          <img
+                            src={`${TMDB_POSTER_THUMB}${r.poster_path}`}
+                            alt=""
+                            className="w-[26px] h-[39px] object-cover border border-[#DCD7CE] shrink-0"
+                          />
+                        ) : (
+                          <div className="w-[26px] h-[39px] border border-[#DCD7CE] shrink-0" />
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <div className="text-xs font-semibold text-[#141614] truncate">{r.title}</div>
+                          <div
+                            className="font-mono-tech text-[10px] text-[#52574F] uppercase truncate"
+                            dir="ltr"
+                            style={{ textAlign: 'right' }}
+                          >
+                            {r.original_title}
+                            {r.year ? ` · ${r.year}` : ''}
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {searchQuery.trim().length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => openRequestForQuery(searchQuery.trim())}
+                    className="w-full flex items-center justify-between gap-3 px-3 py-2.5 bg-[#EFECE4] hover:bg-[#E7E3D9] border-t border-[#DCD7CE] cursor-pointer transition-colors"
+                  >
+                    <span className="text-[11px] font-semibold text-[#141614]">
+                      בקש להוסיף את «{searchQuery.trim()}» למאגר
+                    </span>
+                    <span className="font-mono-tech text-[10px] text-[#858A81]" dir="ltr">
+                      ← REQUEST
+                    </span>
+                  </button>
                 )}
               </div>
             )}
@@ -2086,6 +2204,16 @@ function App() {
                         END OF CATALOG
                       </div>
                     )}
+
+                    <div className="pt-3">
+                      <button
+                        type="button"
+                        onClick={() => openRequestForQuery('')}
+                        className="inline-block text-[11px] font-medium text-[#141614] border-b border-[#B2ACA0] hover:border-[#141614] cursor-pointer transition-colors"
+                      >
+                        בקש להוסיף סרט למאגר
+                      </button>
+                    </div>
                   </div>
                 </>
               )}
@@ -2160,6 +2288,29 @@ function App() {
         onClose={() => setIsSuggestOpen(false)}
         movie={selectedMovie ? selectedMovie.movie : null}
         schema={schema}
+      />
+
+      {/* FILM REQUEST MODALS */}
+      <FilmRequestModal
+        isOpen={requestOpen}
+        onClose={() => {
+          setRequestOpen(false);
+          setRequestFilm(null);
+          setRequestQuery('');
+        }}
+        initialFilm={requestFilm}
+        initialQuery={requestQuery}
+        allMovies={allMovies}
+        onOpenCorpus={(movie) => setCorpusTarget(movie)}
+      />
+
+      <InCorpusModal
+        movie={corpusTarget}
+        onClose={() => setCorpusTarget(null)}
+        onOpenMovie={(movie) => {
+          setCorpusTarget(null);
+          handleMovieSelect(movie.id);
+        }}
       />
 
       {/* WEIGHTS MODAL */}
