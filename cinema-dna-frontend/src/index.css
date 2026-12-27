@@ -141,3 +141,61 @@ input[type="range"].swiss-range::-moz-range-thumb {
   border: 1px solid #141614;
   cursor: pointer;
 }
+/* גלגלות שנה (FROM / TO) */
+.year-wheel-wrap {
+  position: relative;
+}
+
+.year-wheel {
+  height: calc(5 * 26.4px);
+  overflow-y: scroll;
+  border: 1px solid var(--line-grid);
+  background: rgba(255, 255, 255, 0.45);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.15),
+    #000 38%,
+    #000 62%,
+    rgba(0, 0, 0, 0.15)
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.15),
+    #000 38%,
+    #000 62%,
+    rgba(0, 0, 0, 0.15)
+  );
+}
+
+.year-wheel::-webkit-scrollbar {
+  display: none;
+}
+
+.year-wheel-item {
+  height: 26.4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--line-strong);
+}
+
+.year-wheel-item.is-on {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.year-wheel-band {
+  position: absolute;
+  top: 79.2px;
+  left: 0;
+  right: 0;
+  height: 26.4px;
+  border-top: 1px solid var(--text-primary);
+  border-bottom: 1px solid var(--text-primary);
+  pointer-events: none;
+}

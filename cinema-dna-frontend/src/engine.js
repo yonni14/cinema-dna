@@ -111,6 +111,9 @@ export function processRawMovies(rawList, schemaArg) {
       // שדות חדשים (מפרט v2.0): אופציונליים. null / [] כשעדיין אין במאגר
       trigger_warnings: parseTriggerWarnings(item.trigger_warnings ?? dna.trigger_warnings),
       themes: parseThemes(item.themes ?? dna.themes),
+      // מדינות ושפות מהמאגר (אנגלית) — לתצוגה בכרטיס ולסינון
+      languages: Array.isArray(item.languages) ? item.languages.filter(Boolean) : [],
+      countries: Array.isArray(item.countries) ? item.countries.filter(Boolean) : [],
       zKeys: vectorKeys,
       dna: {}
     };

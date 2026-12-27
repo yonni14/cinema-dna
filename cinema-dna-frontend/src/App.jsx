@@ -10,6 +10,54 @@ import TheoryPage from './components/TheoryPage';
 import FilmRequestModal, { InCorpusModal } from './components/FilmRequestModal';
 import AdminRequests from './components/AdminRequests';
 import { findCorpusMovie, searchFilms, TMDB_POSTER_THUMB } from './filmRequest';
+import { heCountry, heLanguage } from './locale';
+
+// גלגלת שנים לגלילה חופשית (FROM / TO). שנת הבחירה יושבת בין שני הקווים במרכז.
+const YEAR_ITEM_H = 26.4;
+
+function YearWheel({ years, value, onChange }) {
+  const ref = useRef(null);
+  const timer = useRef(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const i = years.indexOf(value);
+    if (i < 0) return;
+    const target = i * YEAR_ITEM_H;
+    if (Math.abs(el.scrollTop - target) > 1) el.scrollTop = target;
+  }, [value, years]);
+
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+  const handleScroll = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      const el = ref.current;
+      if (!el) return;
+      const i = Math.min(Math.max(Math.round(el.scrollTop / YEAR_ITEM_H), 0), years.length - 1);
+      const target = i * YEAR_ITEM_H;
+      if (Math.abs(el.scrollTop - target) > 0.5) el.scrollTop = target;
+      const y = years[i];
+      if (y !== undefined && y !== value) onChange(y);
+    }, 140);
+  };
+
+  return (
+    <div className="year-wheel-wrap">
+      <div className="year-wheel" ref={ref} onScroll={handleScroll}>
+        <div style={{ height: 3 * YEAR_ITEM_H }} />
+        {years.map((y) => (
+          <div key={y} className={`year-wheel-item${y === value ? ' is-on' : ''}`}>
+            {y}
+          </div>
+        ))}
+        <div style={{ height: 3 * YEAR_ITEM_H }} />
+      </div>
+      <div className="year-wheel-band" />
+    </div>
+  );
+}
 
 // חלוקת 12 הצירים ל-3 קטגוריות
 // כותרות לשינוי בקלות: אזור תגיות סינון התוכן לצפייה, וקטגוריה 02 (בסרגל הצד, בגרפים ובפירוט; כוללת בסרגל גם אלימות ומיניות)
@@ -213,6 +261,10 @@ function App() {
   const [displayLimit, setDisplayLimit] = useState(40);
   const [loading, setLoading] = useState(true);
   const [numFilters, setNumFilters] = useState({});
+  // סינון שפה ושנה: שפות נבחרות מתוך המאגר + טווח שנים (null = כל הטווח שקיים בנתונים)
+  const [selectedLanguages, setSelectedLanguages] = useState([]);
+  const [yearRange, setYearRange] = useState(null);
+  const [showAllLanguages, setShowAllLanguages] = useState(false);
 
   // קטגוריות סינון סגורות כברירת מחדל
   const [openCategories, setOpenCategories] = useState({
@@ -341,6 +393,8 @@ function App() {
     });
     setNumFilters(reset);
     setContentFilters(DEFAULT_CONTENT_FILTERS);
+    setSelectedLanguages([]);
+    setYearRange(null);
     setDisplayLimit(40);
   };
 
@@ -357,14 +411,51 @@ function App() {
   // האם קיימים במאגר נתוני trigger_warnings (אחרת תיבות הרגישויות מושבתות)
   const hasTriggerData = useMemo(() => allMovies.some((m) => m.trigger_warnings !== null), [allMovies]);
 
+  // אפשרויות סינון מתוך המאגר עצמו: כל שפה שקיימת בסרט אחד לפחות, עם מספר הסרטים
+  const languageOptions = useMemo(() => {
+    const counts = new Map();
+    allMovies.forEach((m) => (m.languages || []).forEach((l) => counts.set(l, (counts.get(l) || 0) + 1)));
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [allMovies]);
+
+  // טווח השנים נגזר מהנתונים ולא מקודד, כדי שסרטים ישנים יותר ייכנסו אוטומטית
+  const yearBounds = useMemo(() => {
+    const ys = allMovies.map((m) => Number(m.year)).filter((y) => Number.isFinite(y) && y > 0);
+    if (!ys.length) return [0, 0];
+    return [Math.min(...ys), Math.max(...ys)];
+  }, [allMovies]);
+
+  const yearsDesc = useMemo(() => {
+    const out = [];
+    for (let y = yearBounds[1]; y >= yearBounds[0]; y -= 1) out.push(y);
+    return out;
+  }, [yearBounds]);
+
+  const [yearFrom, yearTo] = yearRange || yearBounds;
+
+  const setYearFrom = (y) => setYearRange([Math.min(y, yearTo), yearTo]);
+  const setYearTo = (y) => setYearRange([yearFrom, Math.max(y, yearFrom)]);
+  const toggleLanguage = (lang) =>
+    setSelectedLanguages((prev) => (prev.includes(lang) ? prev.filter((l) => l !== lang) : [...prev, lang]));
+  const hasLanguageYearFilters =
+    selectedLanguages.length > 0 ||
+    (yearRange !== null && (yearRange[0] !== yearBounds[0] || yearRange[1] !== yearBounds[1]));
+  const resetLanguageYear = () => {
+    setSelectedLanguages([]);
+    setYearRange(null);
+    setDisplayLimit(40);
+  };
+
   const hasActiveFilters = useMemo(() => {
     if (activeTriggerCount > 0) return true;
+    if (selectedLanguages.length > 0) return true;
+    if (yearRange !== null && (yearRange[0] !== yearBounds[0] || yearRange[1] !== yearBounds[1])) return true;
     return schema.some((item) => {
       const range = numFilters[item.key];
       if (!range) return false;
       return range[0] > (item.min ?? 1) || range[1] < (item.max ?? 10);
     });
-  }, [schema, numFilters, activeTriggerCount]);
+  }, [schema, numFilters, activeTriggerCount, selectedLanguages, yearRange, yearBounds]);
 
   const handleMovieSelect = (id, options = {}) => {
     if (id === undefined || id === null) return;
@@ -666,6 +757,15 @@ function App() {
       );
     }
 
+    if (selectedLanguages.length) {
+      result = result.filter((m) => (m.languages || []).some((l) => selectedLanguages.includes(l)));
+    }
+
+    result = result.filter((m) => {
+      const y = Number(m.year);
+      return !Number.isFinite(y) || y <= 0 || (y >= yearFrom && y <= yearTo);
+    });
+
     schema.forEach((item) => {
       const range = numFilters[item.key];
       if (range) {
@@ -727,7 +827,7 @@ function App() {
     }
 
     return result;
-  }, [allMovies, schema, numFilters, contentFilters, selectedMovie, selectedDirector, weights, corpusStats]);
+  }, [allMovies, schema, numFilters, contentFilters, selectedMovie, selectedDirector, weights, corpusStats, selectedLanguages, yearFrom, yearTo]);
 
   const visibleMovies = filteredAndSortedMovies.slice(0, displayLimit);
 
@@ -1074,6 +1174,70 @@ function App() {
 
   const renderSidebarContent = () => (
     <div className="space-y-8">
+      {/* סינון קטלוג: שפה ושנה */}
+      <div className="pb-6 border-b border-[#DCD7CE]">
+        <div className="flex items-baseline justify-between" dir="ltr">
+          <span className="font-mono-tech text-xs font-semibold tracking-[0.14em] text-[#141614] uppercase">
+            FILTERS
+          </span>
+          {hasLanguageYearFilters && (
+            <button
+              type="button"
+              onClick={resetLanguageYear}
+              className="font-mono-tech text-[10px] tracking-wider text-[#52574F] hover:text-[#141614] border-b border-[#DCD7CE] cursor-pointer"
+            >
+              איפוס
+            </button>
+          )}
+        </div>
+
+        <div className="text-[11px] text-[#52574F] mt-4 mb-2">שפה</div>
+        <div className="flex flex-wrap gap-1.5">
+          {(showAllLanguages ? languageOptions : languageOptions.slice(0, 12)).map(([lang, count]) => {
+            const isOn = selectedLanguages.includes(lang);
+            return (
+              <button
+                key={lang}
+                type="button"
+                onClick={() => toggleLanguage(lang)}
+                aria-pressed={isOn}
+                className={`text-[11px] px-2 py-[3px] border cursor-pointer transition-colors ${
+                  isOn
+                    ? 'bg-[#141614] border-[#141614] text-[#F7F5F0]'
+                    : 'bg-transparent border-[#DCD7CE] text-[#52574F] hover:border-[#141614]'
+                }`}
+              >
+                {heLanguage(lang)}
+                <span className={`font-mono-tech text-[9px] mr-1.5 ${isOn ? 'text-[#B9BDB6]' : 'text-[#858A81]'}`}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+          {languageOptions.length > 12 && (
+            <button
+              type="button"
+              onClick={() => setShowAllLanguages((v) => !v)}
+              className="text-[11px] px-2 py-[3px] text-[#858A81] hover:text-[#141614] underline cursor-pointer"
+            >
+              {showAllLanguages ? 'פחות' : `עוד ${languageOptions.length - 12}`}
+            </button>
+          )}
+        </div>
+
+        <div className="text-[11px] text-[#52574F] mt-4 mb-2">שנה</div>
+        <div className="flex gap-2.5 items-start">
+          <div className="flex-1 flex flex-col gap-1.5">
+            <span className="font-mono-tech text-[9px] tracking-[0.14em] text-[#858A81]">FROM</span>
+            <YearWheel years={yearsDesc} value={yearFrom} onChange={setYearFrom} />
+          </div>
+          <div className="flex-1 flex flex-col gap-1.5">
+            <span className="font-mono-tech text-[9px] tracking-[0.14em] text-[#858A81]">TO</span>
+            <YearWheel years={yearsDesc} value={yearTo} onChange={setYearTo} />
+          </div>
+        </div>
+      </div>
+
       <div className="pb-4 border-b border-[#DCD7CE]">
         <div className="flex items-baseline justify-between" dir="ltr">
           <div>
@@ -2167,8 +2331,23 @@ function App() {
 
                             <div className="flex items-baseline justify-between text-[11px] text-[#858A81] pt-0.5">
                               <span className="truncate">{movie.display_dir}</span>
-                              <span className="font-mono-tech">{movie.year}</span>
                             </div>
+
+                            <div className="font-mono-tech text-[10px] text-[#52574F] pt-0.5">
+                              {movie.year}
+                              {movie.languages && movie.languages.length > 0 && (
+                                <>
+                                  <span className="text-[#B2ACA0]"> · </span>
+                                  {heLanguage(movie.languages[0])}
+                                </>
+                              )}
+                            </div>
+
+                            {movie.countries && movie.countries.length > 0 && (
+                              <div className="text-[11px] text-[#52574F] leading-relaxed">
+                                {movie.countries.map(heCountry).join(' · ')}
+                              </div>
+                            )}
 
                             {selectedMovie && movie.matchScore > 0 && (
                               <div className="pt-1.5 border-t border-[#DCD7CE]/60 flex items-baseline justify-between" dir="ltr">
@@ -2278,6 +2457,15 @@ function App() {
               </button>
             </div>
             {renderSidebarContent()}
+            <div className="pt-5 mt-6 border-t border-[#DCD7CE]">
+              <button
+                type="button"
+                onClick={() => setIsMobileFiltersOpen(false)}
+                className="w-full bg-[#141614] text-[#F7F5F0] text-[13px] font-medium py-2.5 cursor-pointer"
+              >
+                הצג {filteredAndSortedMovies.length} סרטים
+              </button>
+            </div>
           </div>
         </div>
       )}
