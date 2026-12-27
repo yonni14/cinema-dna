@@ -2462,7 +2462,7 @@ function App() {
               </button>
             </div>
             {renderSidebarContent()}
-            <div className="pt-5 mt-6 border-t border-[#DCD7CE]">
+            <div className="sticky bottom-0 -mx-6 px-6 pt-4 pb-4 mt-6 border-t border-[#DCD7CE] bg-[#F7F5F0]">
               <button
                 type="button"
                 onClick={() => setIsMobileFiltersOpen(false)}
