@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Settings, X, SlidersHorizontal, ArrowRight, ArrowLeft } from 'lucide-react';
 import Slider from 'rc-slider';
 import 'rc-slider/assets/index.css';
-import { processRawMovies, buildSchema, getVectorKeys, getRecommendations, DEFAULT_WEIGHTS, resolveAssetUrl } from './engine';
+import { processRawMovies, buildSchema, getVectorKeys, getRecommendations, loadSourceScores, DEFAULT_WEIGHTS, resolveAssetUrl } from './engine';
 import { THEME_TRANSLATIONS } from './themes';
 import WeightsSettingsModal from './components/WeightsSettingsModal';
 import RatingSuggestionModal from './components/RatingSuggestionModal';
@@ -416,6 +416,14 @@ function App() {
         const sch = buildSchema(rawData);
         const processed = processRawMovies(rawData, sch);
         setAllMovies(processed);
+
+        // ציוני המקורות (קובץ נפרד, ~300KB) נטענים ברקע אחרי שהמאגר כבר על המסך
+        fetch(`/similarity_sources.json?v=${Date.now()}`)
+          .then((res) => (res.ok ? res.json() : null))
+          .then((payload) => {
+            if (payload) loadSourceScores(payload, processed);
+          })
+          .catch(() => {});
         setSchema(sch);
         setVectorKeys(getVectorKeys(sch));
 
