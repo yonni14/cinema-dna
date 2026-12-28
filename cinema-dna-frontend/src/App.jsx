@@ -1490,7 +1490,7 @@ function App() {
         </div>
         )}
       {/* שפה ושנה — בתחתית כרטיס ה-DNA, מתחת לצירים */}
-      <div className="border-b border-[#DCD7CE] pb-6 last:border-b-0">
+      <div className="border-b border-[#DCD7CE] pb-6 last:border-b-0" dir="rtl">
         <button
           type="button"
           onClick={() => setIsLangYearOpen((prev) => !prev)}
@@ -1501,14 +1501,16 @@ function App() {
           <span className="text-sm font-semibold text-[#141614] group-hover:text-[#52574F] transition-colors">
             שפה ושנה
           </span>
-          <span className="font-mono-tech text-[10px] text-[#858A81]">{isLangYearOpen ? '^' : '˅'}</span>
+          <span className="font-mono-tech text-xs text-[#858A81] group-hover:text-[#141614]">
+            {isLangYearOpen ? TOGGLE_OPEN : TOGGLE_CLOSED}
+          </span>
         </button>
 
         {hasLanguageYearFilters && (
           <button
             type="button"
             onClick={resetLanguageYear}
-            className="font-mono-tech text-[10px] tracking-wider text-[#52574F] hover:text-[#141614] border-b border-[#DCD7CE] cursor-pointer mt-3"
+            className="font-mono-tech text-[10px] tracking-wider text-[#52574F] hover:text-[#141614] border-b border-[#DCD7CE] cursor-pointer mb-2"
           >
             איפוס
           </button>
@@ -1516,7 +1518,8 @@ function App() {
 
         {isLangYearOpen && (
           <>
-<div className="text-[11px] text-[#52574F] mt-4 mb-2">שפה</div>
+        <div className="pt-4">
+        <div className="text-[11px] text-[#52574F] mb-2">שפה</div>
         <div className="flex flex-wrap gap-1.5">
           {(showAllLanguages ? languageOptions : languageOptions.slice(0, 12)).map(([lang, count]) => {
             const isOn = selectedLanguages.includes(lang);
@@ -1560,6 +1563,7 @@ function App() {
             <span className="font-mono-tech text-[9px] tracking-[0.14em] text-[#858A81]">TO</span>
             <YearWheel years={yearsDesc} value={yearTo} onChange={setYearTo} />
           </div>
+        </div>
         </div>
           </>
         )}
