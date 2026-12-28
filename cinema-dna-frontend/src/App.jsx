@@ -1269,8 +1269,8 @@ function App() {
 
   const renderSidebarContent = () => (
     <div className="space-y-8">
-      <div className="pb-4 border-b border-[#DCD7CE]">
-        <div className="flex items-baseline justify-between" dir="ltr">
+      <div className="pb-2">
+        <div className="flex items-baseline justify-between pt-3 pb-3 border-b border-[#DCD7CE]/60" dir="ltr">
           <div>
             <h2 className="font-mono-tech text-xs font-semibold tracking-[0.14em] text-[#141614] uppercase">
               DNA PROFILE
@@ -1308,11 +1308,11 @@ function App() {
         const items = cat.keys.map((k) => schemaMap[k]).filter(Boolean);
 
         return (
-          <div key={cat.id} className="border-b border-[#DCD7CE] pb-6 last:border-b-0">
+          <div key={cat.id} className="pb-2">
             <button
               type="button"
               onClick={() => toggleSidebarCategory(cat.id)}
-              className="w-full flex items-baseline justify-between text-right pb-3 mb-4 border-b border-[#DCD7CE]/60 cursor-pointer group select-none"
+              className="w-full flex items-baseline justify-between text-right pt-3 pb-3 border-b border-[#DCD7CE]/60 cursor-pointer group select-none"
               dir="rtl"
             >
               <div>
@@ -1389,12 +1389,12 @@ function App() {
       })}
 
       {/* תגיות סינון תוכן לצפייה */}
-      <div className="border-b border-[#DCD7CE] pb-6 last:border-b-0" dir="rtl">
+      <div className="pb-2" dir="rtl">
         <button
           type="button"
           onClick={() => setIsTriggerFiltersOpen((prev) => !prev)}
           aria-expanded={isTriggerFiltersOpen}
-          className="w-full flex items-baseline justify-between text-right pb-3 border-b border-[#DCD7CE]/60 cursor-pointer group select-none"
+          className="w-full flex items-baseline justify-between text-right pt-3 pb-3 border-b border-[#DCD7CE]/60 cursor-pointer group select-none"
           dir="rtl"
         >
           <span className="text-sm font-semibold text-[#141614] group-hover:text-[#52574F] transition-colors">
@@ -1489,13 +1489,15 @@ function App() {
         )}
         </div>
         )}
+      </div>
+
       {/* שפה ושנה — בתחתית כרטיס ה-DNA, מתחת לצירים */}
-      <div className="border-b border-[#DCD7CE] pb-2 last:border-b-0" dir="rtl">
+      <div className="pb-2" dir="rtl">
         <button
           type="button"
           onClick={() => setIsLangYearOpen((prev) => !prev)}
           aria-expanded={isLangYearOpen}
-          className="w-full flex items-baseline justify-between text-right pt-5 pb-3 border-b border-[#DCD7CE]/60 cursor-pointer group select-none"
+          className="w-full flex items-baseline justify-between text-right pt-3 pb-3 border-b border-[#DCD7CE]/60 cursor-pointer group select-none"
           dir="rtl"
         >
           <span className="text-sm font-semibold text-[#141614] group-hover:text-[#52574F] transition-colors">
@@ -1567,7 +1569,6 @@ function App() {
         </div>
           </>
         )}
-      </div>
       </div>
     </div>
   );
