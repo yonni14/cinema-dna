@@ -9,6 +9,7 @@ import RatingSuggestionModal from './components/RatingSuggestionModal';
 import TheoryPage from './components/TheoryPage';
 import FilmRequestModal, { InCorpusModal } from './components/FilmRequestModal';
 import AdminRequests from './components/AdminRequests';
+import AccountPage from './components/AccountPage';
 import { findCorpusMovie, searchFilms, TMDB_POSTER_THUMB } from './filmRequest';
 import { heCountry, heLanguage } from './locale';
 
@@ -286,6 +287,7 @@ function App() {
     const path = window.location.pathname.replace(/\/$/, '');
     if (path === '/theory') return 'theory';
     if (path === '/admin') return 'admin';
+    if (path === '/account') return 'account';
     return 'home';
   };
   const [currentPage, setCurrentPage] = useState(pageFromPath);
@@ -1469,6 +1471,10 @@ function App() {
 
   if (currentPage === 'admin') {
     return <AdminRequests filmsCount={allMovies.length} />;
+  }
+
+  if (currentPage === 'account') {
+    return <AccountPage />;
   }
 
   return (
