@@ -10,7 +10,17 @@ import TheoryPage from './components/TheoryPage';
 import FilmRequestModal, { InCorpusModal } from './components/FilmRequestModal';
 import AdminRequests from './components/AdminRequests';
 import { findCorpusMovie, searchFilms, TMDB_POSTER_THUMB } from './filmRequest';
+import { useViewHistory } from './viewHistory';
 import { heCountry, heLanguage } from './locale';
+
+// העשרת סרט מהמאגר לשדות התצוגה (כותרות, במאי ווקטור ה-DNA)
+const enrichMovie = (movie) => ({
+  ...movie,
+  display_h: movie.h_title || movie.display_h,
+  display_e: movie.e_title || movie.display_e,
+  display_dir: movie.director_h || movie.display_dir,
+  ...movie.dna,
+});
 
 // גלגלת שנים לגלילה חופשית (FROM / TO). שנת הבחירה יושבת בין שני הקווים במרכז.
 const YEAR_ITEM_H = 26.4;
@@ -290,26 +300,110 @@ function App() {
   };
   const [currentPage, setCurrentPage] = useState(pageFromPath);
   const navigateToPage = (page) => {
-    const path = page === 'home' ? '/' : `/${page}`;
-    if (window.location.pathname !== path) window.history.pushState({}, '', path);
     setCurrentPage(page);
     setShowSearchDropdown(false);
     setIsMobileFiltersOpen(false);
     window.scrollTo({ top: 0 });
   };
-  useEffect(() => {
-    const onPopState = () => {
-      setCurrentPage(pageFromPath());
-      setShowSearchDropdown(false);
-      setIsMobileFiltersOpen(false);
-      window.scrollTo({ top: 0 });
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
   const [weights, setWeights] = useState(DEFAULT_WEIGHTS);
+
+  // ---- היסטוריית תצוגה: כפתור "אחורה" מחזיר למצב הקודם ולא מוציא מהאתר ----
+  const findMovieById = (id) => allMovies.find((m) => String(m.id) === String(id)) || null;
+
+  const applyView = (v) => {
+    if (!v) return;
+    setShowSearchDropdown(false);
+    setSearchQuery('');
+    setHoveredMovieId(null);
+    setCurrentPage(v.page === 'theory' || v.page === 'admin' ? v.page : 'home');
+    if (v.path && window.location.pathname !== v.path) {
+      window.history.replaceState(window.history.state, '', v.path);
+    }
+    setIsSuggestOpen(!!v.suggest);
+    setIsSettingsOpen(!!v.settings);
+    setRequestOpen(!!v.request);
+    setIsMobileFiltersOpen(!!v.mobileFilters);
+    setCorpusTarget(v.corpusId != null ? findMovieById(v.corpusId) : null);
+
+    const movie = v.movieId != null ? findMovieById(v.movieId) : null;
+    if (movie) {
+      handleMovieSelect(movie.id, { isBackNavigation: true, keepScroll: true });
+      setNavigationHistory(
+        (v.nav || [])
+          .map(([id, prevId]) => {
+            const entryMovie = findMovieById(id);
+            if (!entryMovie) return null;
+            const prevMovie = prevId != null ? findMovieById(prevId) : null;
+            return {
+              movie: enrichMovie(entryMovie),
+              previousComparison: prevMovie ? enrichMovie(prevMovie) : null,
+            };
+          })
+          .filter(Boolean)
+      );
+      const pinned = v.pinnedId != null ? findMovieById(v.pinnedId) : null;
+      setPinnedComparisonMovie(pinned ? enrichMovie(pinned) : null);
+    } else {
+      setSelectedMovie(null);
+      setNavigationHistory([]);
+      setPinnedComparisonMovie(null);
+      setSelectedDirector(v.director || null);
+    }
+  };
+
+  const viewKey = [
+    currentPage,
+    selectedMovie && selectedMovie.movie ? selectedMovie.movie.id : '',
+    selectedDirector || '',
+    navigationHistory.map((e) => `${e.movie ? e.movie.id : ''}>${e.previousComparison ? e.previousComparison.id : ''}`).join(','),
+    pinnedComparisonMovie ? pinnedComparisonMovie.id : '',
+    isSuggestOpen ? 'suggest' : '',
+    isSettingsOpen ? 'settings' : '',
+    requestOpen ? 'request' : '',
+    corpusTarget ? `corpus:${corpusTarget.id}` : '',
+    isMobileFiltersOpen ? 'filters' : '',
+  ].join('|');
+
+  const viewDepth =
+    (selectedMovie ? 1 + navigationHistory.length : 0) +
+    (selectedDirector ? 1 : 0) +
+    (currentPage !== 'home' ? 1 : 0) +
+    (isSuggestOpen || isSettingsOpen || requestOpen || corpusTarget || isMobileFiltersOpen ? 1 : 0);
+
+  useViewHistory({
+    viewKey,
+    depth: viewDepth,
+    buildSnapshot: () => ({
+      key: viewKey,
+      path: currentPage === 'home' ? '/' : `/${currentPage}`,
+      page: currentPage,
+      movieId: selectedMovie && selectedMovie.movie ? selectedMovie.movie.id : null,
+      director: selectedDirector || null,
+      nav: navigationHistory.map((e) => [
+        e.movie ? e.movie.id : null,
+        e.previousComparison ? e.previousComparison.id : null,
+      ]),
+      pinnedId: pinnedComparisonMovie ? pinnedComparisonMovie.id : null,
+      suggest: !!isSuggestOpen,
+      settings: !!isSettingsOpen,
+      request: !!requestOpen,
+      corpusId: corpusTarget ? corpusTarget.id : null,
+      mobileFilters: !!isMobileFiltersOpen,
+      scrollY: 0,
+    }),
+    apply: applyView,
+  });
+
+  useEffect(() => {
+    const titles = {
+      home: 'Cinema DNA — סינון סרטים לפי ה-DNA הקולנועי',
+      theory: 'מאחורי הסינון — Cinema DNA',
+      admin: 'ניהול בקשות — Cinema DNA',
+    };
+    document.title = titles[currentPage] || titles.home;
+  }, [currentPage]);
 
   const searchContainerRef = useRef(null);
 
@@ -472,7 +566,7 @@ function App() {
     setShowSearchDropdown(false);
     setSelectedDirector(null);
 
-    const { isBackNavigation = false, explicitComparisonTarget = null } = options;
+    const { isBackNavigation = false, explicitComparisonTarget = null, keepScroll = false } = options;
 
     if (!isBackNavigation) {
       if (selectedMovie) {
@@ -502,13 +596,7 @@ function App() {
     });
 
     setSelectedMovie({
-      movie: {
-        ...movie,
-        display_h: movie.h_title || movie.display_h,
-        display_e: movie.e_title || movie.display_e,
-        display_dir: movie.director_h || movie.display_dir,
-        ...movie.dna,
-      },
+      movie: enrichMovie(movie),
       match_scores: matchScores,
       raw_distances: rawDistances,
       recommendations: recs.slice(0, 8),
@@ -516,7 +604,7 @@ function App() {
 
     setShowFullDnaBreakdown(false);
     setHoveredMovieId(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!keepScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleGoBack = () => {
