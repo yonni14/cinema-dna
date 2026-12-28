@@ -1,0 +1,51 @@
+name: fetch-images
+
+# Downloads the posters and director images for the new films and commits them
+# into cinema-dna-frontend/public/posters2 and /directors2.
+on:
+  push:
+    paths:
+      - image_manifest.tsv
+      - .github/workflows/fetch-images.yml
+      - .github/scripts/fetch_images.py
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fetch-images
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Pillow
+        run: pip install --quiet pillow
+
+      - name: Download and convert images
+        run: python .github/scripts/fetch_images.py
+
+      - name: Commit the images
+        run: |
+          set -e
+          git config user.name "cinema-dna-bot"
+          git config user.email "cinema-dna-bot@users.noreply.github.com"
+          git add -A cinema-dna-frontend/public/posters2 cinema-dna-frontend/public/directors2
+          if git diff --cached --quiet; then
+            echo "no new images"
+            exit 0
+          fi
+          git commit -m "Add posters and director images for the new films"
+          git pull --rebase origin main
+          git push origin main
