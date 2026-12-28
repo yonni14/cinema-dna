@@ -1269,87 +1269,6 @@ function App() {
 
   const renderSidebarContent = () => (
     <div className="space-y-8">
-      {/* סינון קטלוג: שפה ושנה */}
-      <div className="pb-6 border-b border-[#DCD7CE]">
-        <div className="flex items-baseline justify-between" dir="ltr">
-          <span className="font-mono-tech text-xs font-semibold tracking-[0.14em] text-[#141614] uppercase">
-            FILTERS
-          </span>
-          {hasLanguageYearFilters && (
-            <button
-              type="button"
-              onClick={resetLanguageYear}
-              className="font-mono-tech text-[10px] tracking-wider text-[#52574F] hover:text-[#141614] border-b border-[#DCD7CE] cursor-pointer"
-            >
-              איפוס
-            </button>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setIsLangYearOpen((prev) => !prev)}
-          aria-expanded={isLangYearOpen}
-          className="w-full flex items-baseline justify-between text-right pt-3 pb-2 border-b border-[#DCD7CE]/60 cursor-pointer group select-none"
-          dir="rtl"
-        >
-          <span className="text-sm font-semibold text-[#141614] group-hover:text-[#52574F] transition-colors">
-            שפה ושנה
-          </span>
-          <span className="font-mono-tech text-[10px] text-[#858A81]">{isLangYearOpen ? '^' : '˅'}</span>
-        </button>
-
-        {isLangYearOpen && (
-          <>
-        <div className="text-[11px] text-[#52574F] mt-4 mb-2">שפה</div>
-        <div className="flex flex-wrap gap-1.5">
-          {(showAllLanguages ? languageOptions : languageOptions.slice(0, 12)).map(([lang, count]) => {
-            const isOn = selectedLanguages.includes(lang);
-            return (
-              <button
-                key={lang}
-                type="button"
-                onClick={() => toggleLanguage(lang)}
-                aria-pressed={isOn}
-                className={`text-[11px] px-2 py-[3px] border cursor-pointer transition-colors ${
-                  isOn
-                    ? 'bg-[#141614] border-[#141614] text-[#F7F5F0]'
-                    : 'bg-transparent border-[#DCD7CE] text-[#52574F] hover:border-[#141614]'
-                }`}
-              >
-                {lang}
-                <span className={`font-mono-tech text-[9px] mr-1.5 ${isOn ? 'text-[#B9BDB6]' : 'text-[#858A81]'}`}>
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-          {languageOptions.length > 12 && (
-            <button
-              type="button"
-              onClick={() => setShowAllLanguages((v) => !v)}
-              className="text-[11px] px-2 py-[3px] text-[#858A81] hover:text-[#141614] underline cursor-pointer"
-            >
-              {showAllLanguages ? 'פחות' : `עוד ${languageOptions.length - 12}`}
-            </button>
-          )}
-        </div>
-
-        <div className="text-[11px] text-[#52574F] mt-4 mb-2">שנה</div>
-        <div className="flex gap-2.5 items-start">
-          <div className="flex-1 flex flex-col gap-1.5">
-            <span className="font-mono-tech text-[9px] tracking-[0.14em] text-[#858A81]">FROM</span>
-            <YearWheel years={yearsDesc} value={yearFrom} onChange={setYearFrom} />
-          </div>
-          <div className="flex-1 flex flex-col gap-1.5">
-            <span className="font-mono-tech text-[9px] tracking-[0.14em] text-[#858A81]">TO</span>
-            <YearWheel years={yearsDesc} value={yearTo} onChange={setYearTo} />
-          </div>
-        </div>
-          </>
-        )}
-      </div>
-
       <div className="pb-4 border-b border-[#DCD7CE]">
         <div className="flex items-baseline justify-between" dir="ltr">
           <div>
@@ -1570,6 +1489,81 @@ function App() {
         )}
         </div>
         )}
+      {/* שפה ושנה — בתחתית כרטיס ה-DNA, מתחת לצירים */}
+      <div className="border-b border-[#DCD7CE] pb-6 last:border-b-0">
+        <button
+          type="button"
+          onClick={() => setIsLangYearOpen((prev) => !prev)}
+          aria-expanded={isLangYearOpen}
+          className="w-full flex items-baseline justify-between text-right pb-3 border-b border-[#DCD7CE]/60 cursor-pointer group select-none"
+          dir="rtl"
+        >
+          <span className="text-sm font-semibold text-[#141614] group-hover:text-[#52574F] transition-colors">
+            שפה ושנה
+          </span>
+          <span className="font-mono-tech text-[10px] text-[#858A81]">{isLangYearOpen ? '^' : '˅'}</span>
+        </button>
+
+        {hasLanguageYearFilters && (
+          <button
+            type="button"
+            onClick={resetLanguageYear}
+            className="font-mono-tech text-[10px] tracking-wider text-[#52574F] hover:text-[#141614] border-b border-[#DCD7CE] cursor-pointer mt-3"
+          >
+            איפוס
+          </button>
+        )}
+
+        {isLangYearOpen && (
+          <>
+<div className="text-[11px] text-[#52574F] mt-4 mb-2">שפה</div>
+        <div className="flex flex-wrap gap-1.5">
+          {(showAllLanguages ? languageOptions : languageOptions.slice(0, 12)).map(([lang, count]) => {
+            const isOn = selectedLanguages.includes(lang);
+            return (
+              <button
+                key={lang}
+                type="button"
+                onClick={() => toggleLanguage(lang)}
+                aria-pressed={isOn}
+                className={`text-[11px] px-2 py-[3px] border cursor-pointer transition-colors ${
+                  isOn
+                    ? 'bg-[#141614] border-[#141614] text-[#F7F5F0]'
+                    : 'bg-transparent border-[#DCD7CE] text-[#52574F] hover:border-[#141614]'
+                }`}
+              >
+                {lang}
+                <span className={`font-mono-tech text-[9px] mr-1.5 ${isOn ? 'text-[#B9BDB6]' : 'text-[#858A81]'}`}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+          {languageOptions.length > 12 && (
+            <button
+              type="button"
+              onClick={() => setShowAllLanguages((v) => !v)}
+              className="text-[11px] px-2 py-[3px] text-[#858A81] hover:text-[#141614] underline cursor-pointer"
+            >
+              {showAllLanguages ? 'פחות' : `עוד ${languageOptions.length - 12}`}
+            </button>
+          )}
+        </div>
+
+        <div className="text-[11px] text-[#52574F] mt-4 mb-2">שנה</div>
+        <div className="flex gap-2.5 items-start">
+          <div className="flex-1 flex flex-col gap-1.5">
+            <span className="font-mono-tech text-[9px] tracking-[0.14em] text-[#858A81]">FROM</span>
+            <YearWheel years={yearsDesc} value={yearFrom} onChange={setYearFrom} />
+          </div>
+          <div className="flex-1 flex flex-col gap-1.5">
+            <span className="font-mono-tech text-[9px] tracking-[0.14em] text-[#858A81]">TO</span>
+            <YearWheel years={yearsDesc} value={yearTo} onChange={setYearTo} />
+          </div>
+        </div>
+          </>
+        )}
+      </div>
       </div>
     </div>
   );
