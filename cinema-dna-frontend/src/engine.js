@@ -1,3 +1,5 @@
+import { buildSourceStore, sourceAxisDistance } from './sourceSimilarity';
+
 export const DNA_SCHEMA = [
   { key: "chamber_intimacy", label: "קאמריות ואינטימיות פנים", min: 1, max: 10, weight: 1.5, category: "הזירה והמבע הקולנועי", low_label: "אפי ופתוח", high_label: "קאמרי ואינטימי" },
   { key: "emotional_restraint", label: "איפוק רגשי וסאבטקסט", min: 1, max: 10, weight: 1.4, category: "הזירה והמבע הקולנועי", low_label: "מתפרץ וסוער", high_label: "מאופק ושקט" },
@@ -156,6 +158,20 @@ export function processRawMovies(rawList, schemaArg) {
   return movies;
 }
 
+// מאגר הציונים לפי מקורות; נטען ברקע אחרי הטעינה הראשונה
+let SOURCE_STORE = null;
+
+export function hasSourceScores() {
+  return SOURCE_STORE !== null;
+}
+
+/** טעינת ציוני המקורות (קובץ נפרד) — לא חוסמת את הציור הראשון */
+export function loadSourceScores(payload, movies) {
+  const keys = movies[0]?.zKeys || DNA_KEYS;
+  SOURCE_STORE = buildSourceStore(payload, movies, keys);
+  return SOURCE_STORE !== null;
+}
+
 /**
  * מציאת הסרטים הדומים ביותר עם תמיכה במשקלים דינמיים וביטול פרמטרים
  */
@@ -183,8 +199,14 @@ export function getRecommendations(targetMovie, allMovies, topK = 8, customWeigh
     for (let j = 0; j < numFeatures; j++) {
       const w = activeWeights[j];
       if (w <= 0) continue; // דילוג על מאפיין שמנוטרל
-      const diff = targetVec[j] - otherVec[j];
-      distSum += w * Math.abs(diff); // מרחק מנהטן (L1) משוקלל
+      // לפי מקורות: המרחק בין דעת כל מקור על שני הסרטים, ממוצע משוקלל ברעש שלו
+      const bySource = SOURCE_STORE ? sourceAxisDistance(SOURCE_STORE, targetMovie.id, other.id, j) : null;
+      if (bySource !== null) {
+        distSum += w * bySource;
+      } else {
+        const diff = targetVec[j] - otherVec[j];
+        distSum += w * Math.abs(diff); // מרחק מנהטן (L1) משוקלל
+      }
     }
 
     const dist = distSum;
@@ -199,7 +221,7 @@ export function getRecommendations(targetMovie, allMovies, topK = 8, customWeigh
 
   // המרה לציוני דמיון
   scored.forEach((item) => {
-    let sim = 100.0 * Math.exp(-0.45 * Math.pow(item.dist / scaleFactor, 1.3));
+    let sim = 100.0 * Math.exp(-0.42 * Math.pow(item.dist / scaleFactor, 1.3));
 
     // בונוס במאי (+6 עד תקרה של 96)
     if (targetDir && targetDir !== "לא ידוע" && item.movie.director_h === targetDir) {
