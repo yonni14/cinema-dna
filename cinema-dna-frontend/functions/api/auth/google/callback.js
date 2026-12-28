@@ -6,13 +6,16 @@ import {
   clearCookie,
   cookie,
   createSession,
-  json,
   origin,
   readCookie,
 } from '../../../../lib/user-area.js';
 
-const fail = (message, status = 400) =>
-  json({ error: message }, status, { 'Set-Cookie': clearCookie(STATE_COOKIE) });
+// Every failure ends on /account with a short code, so the visitor never sees raw JSON.
+const fail = (code) => {
+  const headers = new Headers({ Location: `/account?e=${code}`, 'Cache-Control': 'no-store' });
+  headers.append('Set-Cookie', clearCookie(STATE_COOKIE));
+  return new Response(null, { status: 302, headers });
+};
 
 function decodeJwtPayload(token) {
   const part = String(token || '').split('.')[1];
@@ -28,16 +31,16 @@ function decodeJwtPayload(token) {
 }
 
 export async function onRequestGet({ request, env }) {
-  if (!env.DB) return fail('Storage not configured', 500);
-  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return fail('Google sign-in not configured', 500);
+  if (!env.DB) return fail('storage');
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return fail('config');
 
   const url = new URL(request.url);
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
   const expected = readCookie(request, STATE_COOKIE);
 
-  if (!code) return fail('Missing code');
-  if (!state || !expected || state !== expected) return fail('State mismatch');
+  if (!code) return fail('nocode');
+  if (!state || !expected || state !== expected) return fail('state');
 
   const body = new URLSearchParams({
     code,
@@ -47,45 +50,51 @@ export async function onRequestGet({ request, env }) {
     grant_type: 'authorization_code',
   });
 
-  const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body,
-  });
-  if (!tokenRes.ok) return fail('Token exchange failed', 502);
+  let tokens;
+  try {
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+    });
+    if (!tokenRes.ok) return fail('token');
+    tokens = await tokenRes.json();
+  } catch {
+    return fail('token');
+  }
 
-  const tokens = await tokenRes.json();
   const claims = decodeJwtPayload(tokens.id_token);
-  if (!claims || !claims.sub) return fail('No identity in token', 502);
-  if (claims.aud !== env.GOOGLE_CLIENT_ID) return fail('Token audience mismatch', 400);
+  if (!claims || !claims.sub) return fail('identity');
+  if (claims.aud !== env.GOOGLE_CLIENT_ID) return fail('audience');
 
-  const email = String(claims.email || '');
-  const name = String(claims.name || '');
-  const picture = String(claims.picture || '');
-
-  await env.DB.prepare(
-    `INSERT INTO cdna_users (google_sub, email, name, picture)
-     VALUES (?, ?, ?, ?)
-     ON CONFLICT(google_sub) DO UPDATE SET
-       email = excluded.email,
-       name = excluded.name,
-       picture = excluded.picture,
-       last_seen_at = datetime('now')`
-  )
-    .bind(claims.sub, email, name, picture)
-    .run();
+  try {
+    await env.DB.prepare(
+      `INSERT INTO cdna_users (google_sub, email, name, picture)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(google_sub) DO UPDATE SET
+         email = excluded.email,
+         name = excluded.name,
+         picture = excluded.picture,
+         last_seen_at = datetime('now')`
+    )
+      .bind(claims.sub, String(claims.email || ''), String(claims.name || ''), String(claims.picture || ''))
+      .run();
+  } catch {
+    return fail('user');
+  }
 
   const user = await env.DB.prepare('SELECT id FROM cdna_users WHERE google_sub = ?').bind(claims.sub).first();
-  if (!user) return fail('User not stored', 500);
+  if (!user) return fail('user');
 
-  const session = await createSession(env, user.id);
+  let session;
+  try {
+    session = await createSession(env, user.id);
+  } catch {
+    return fail('session');
+  }
 
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: '/account',
-      'Set-Cookie': `${cookie(SESSION_COOKIE, session.id, { maxAge: session.maxAge })}, ${clearCookie(STATE_COOKIE)}`,
-      'Cache-Control': 'no-store',
-    },
-  });
+  const headers = new Headers({ Location: '/account', 'Cache-Control': 'no-store' });
+  headers.append('Set-Cookie', cookie(SESSION_COOKIE, session.id, { maxAge: session.maxAge }));
+  headers.append('Set-Cookie', clearCookie(STATE_COOKIE));
+  return new Response(null, { status: 302, headers });
 }
