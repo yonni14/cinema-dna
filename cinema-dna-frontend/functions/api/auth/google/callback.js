@@ -9,7 +9,7 @@ import {
   json,
   origin,
   readCookie,
-} from '../../../lib/user-area.js';
+} from '../../../../lib/user-area.js';
 
 const fail = (message, status = 400) =>
   json({ error: message }, status, { 'Set-Cookie': clearCookie(STATE_COOKIE) });

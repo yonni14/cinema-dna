@@ -1,6 +1,6 @@
 // Cloudflare Pages Function: GET /api/auth/google/start
 // Starts the Google OAuth code flow. Needs env.GOOGLE_CLIENT_ID.
-import { cookie, json, origin, randomToken, STATE_COOKIE } from '../../../lib/user-area.js';
+import { cookie, json, origin, randomToken, STATE_COOKIE } from '../../../../lib/user-area.js';
 
 export function onRequestGet({ request, env }) {
   if (!env.GOOGLE_CLIENT_ID) return json({ error: 'Google sign-in not configured' }, 500);
