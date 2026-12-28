@@ -1005,8 +1005,10 @@ function App() {
       const rawDelta = valSelected - valTarget;
       const absDelta = Math.abs(rawDelta);
 
-      if (absDelta === 0) zeroCount += 1;
-      else if (absDelta === 1) closeCount += 1;
+      // הציונים שבריים: סופרים לפי פער מעוגל, אחרת כמעט הכול נופל ל-DIFFERENT
+      const bucket = Math.round(absDelta);
+      if (bucket === 0) zeroCount += 1;
+      else if (bucket === 1) closeCount += 1;
       else diffCount += 1;
 
       return {
@@ -1187,12 +1189,11 @@ function App() {
 
         <div className="space-y-3">
           {matchAnalysisData.axes.map((dim) => {
+            // עיגול לספרה אחת: הציונים שבריים, וחיסור גולמי מייצר שאריות כמו -1.2999999999999998
+            const deltaVal = Math.round(dim.rawDelta * 10) / 10;
+            const deltaNum = Number.isInteger(deltaVal) ? String(deltaVal) : deltaVal.toFixed(1);
             const deltaStr =
-              dim.rawDelta > 0
-                ? `+${dim.rawDelta}`
-                : dim.rawDelta === 0
-                ? '0'
-                : `${dim.rawDelta}`;
+              deltaVal > 0 ? `+${deltaNum}` : deltaVal === 0 ? '0' : deltaNum;
             const isHighDiff = dim.absDelta >= 2;
 
             return (
