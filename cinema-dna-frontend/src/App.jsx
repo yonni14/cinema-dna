@@ -2251,7 +2251,7 @@ function App() {
                                   <div className="flex justify-between items-baseline" dir="rtl">
                                     <span className="text-xs font-medium text-[#141614]">{item.label}</span>
                                     <span className="font-mono-tech text-xs font-semibold text-[#141614]" dir="ltr">
-                                      {val}
+                                      {Number.isInteger(val) ? val : val.toFixed(1)}
                                       <span className="text-[10px] text-[#858A81]">/{max}</span>
                                     </span>
                                   </div>
