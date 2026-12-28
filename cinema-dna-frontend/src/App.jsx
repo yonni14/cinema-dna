@@ -1490,12 +1490,12 @@ function App() {
         </div>
         )}
       {/* שפה ושנה — בתחתית כרטיס ה-DNA, מתחת לצירים */}
-      <div className="border-b border-[#DCD7CE] pb-6 last:border-b-0" dir="rtl">
+      <div className="border-b border-[#DCD7CE] pb-2 last:border-b-0" dir="rtl">
         <button
           type="button"
           onClick={() => setIsLangYearOpen((prev) => !prev)}
           aria-expanded={isLangYearOpen}
-          className="w-full flex items-baseline justify-between text-right pb-3 border-b border-[#DCD7CE]/60 cursor-pointer group select-none"
+          className="w-full flex items-baseline justify-between text-right pt-5 pb-3 border-b border-[#DCD7CE]/60 cursor-pointer group select-none"
           dir="rtl"
         >
           <span className="text-sm font-semibold text-[#141614] group-hover:text-[#52574F] transition-colors">
@@ -2554,10 +2554,7 @@ function App() {
       {isMobileFiltersOpen && (
         <div className="fixed inset-0 z-50 lg:hidden bg-black/40 flex justify-end">
           <div className="w-full max-w-[320px] bg-[#F7F5F0] border-r border-[#DCD7CE] h-full overflow-y-auto p-6">
-            <div className="flex items-center justify-between pb-3 mb-6 border-b border-[#DCD7CE]" dir="ltr">
-              <span className="font-mono-tech text-xs font-semibold tracking-wider text-[#141614]">
-                DNA FILTERS
-              </span>
+            <div className="flex items-center justify-end pb-3 mb-6 border-b border-[#DCD7CE]" dir="ltr">
               <button
                 type="button"
                 onClick={() => setIsMobileFiltersOpen(false)}
