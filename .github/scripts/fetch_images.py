@@ -5,6 +5,7 @@ Reads image_manifest.tsv (one line: <path under public/> TAB <source url>),
 converts each image to webp and writes it into cinema-dna-frontend/public/.
 Files that already exist are skipped, so re-running is cheap.
 """
+import glob
 import os
 import sys
 import time
@@ -15,7 +16,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 PUBLIC = os.path.join(ROOT, "cinema-dna-frontend", "public")
-MANIFEST = os.path.join(ROOT, "image_manifest.tsv")
+MANIFEST_GLOB = os.path.join(ROOT, "image_manifest*.tsv")
 
 MAX_WIDTH = {"posters2": 500, "directors2": 300}
 QUALITY = 82
@@ -36,18 +37,23 @@ def fetch(url, tries=4):
 
 
 def main():
-    if not os.path.exists(MANIFEST):
-        print("no image_manifest.tsv, nothing to do")
+    manifests = sorted(glob.glob(MANIFEST_GLOB))
+    if not manifests:
+        print("no image manifest, nothing to do")
         return 0
     rows = []
-    with open(MANIFEST, encoding="utf-8") as fh:
-        for line in fh:
-            line = line.rstrip("\n")
-            if not line.strip():
-                continue
-            dest, _, url = line.partition("\t")
-            if dest and url:
-                rows.append((dest, url))
+    seen = set()
+    for path in manifests:
+        print(f"reading {os.path.basename(path)}")
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.rstrip("\n")
+                if not line.strip():
+                    continue
+                dest, _, url = line.partition("\t")
+                if dest and url and dest not in seen:
+                    seen.add(dest)
+                    rows.append((dest, url))
 
     done = skipped = 0
     failed = []
