@@ -275,6 +275,8 @@ function App() {
   const [selectedLanguages, setSelectedLanguages] = useState([]);
   const [yearRange, setYearRange] = useState(null);
   const [showAllLanguages, setShowAllLanguages] = useState(false);
+  // שפה ושנה יושבות בכרטיסייה סגורה שאפשר להרחיב (ברירת מחדל: סגור)
+  const [isLangYearOpen, setIsLangYearOpen] = useState(false);
 
   // קטגוריות סינון סגורות כברירת מחדל
   const [openCategories, setOpenCategories] = useState({
@@ -1284,6 +1286,21 @@ function App() {
           )}
         </div>
 
+        <button
+          type="button"
+          onClick={() => setIsLangYearOpen((prev) => !prev)}
+          aria-expanded={isLangYearOpen}
+          className="w-full flex items-baseline justify-between text-right pt-3 pb-2 border-b border-[#DCD7CE]/60 cursor-pointer group select-none"
+          dir="rtl"
+        >
+          <span className="text-sm font-semibold text-[#141614] group-hover:text-[#52574F] transition-colors">
+            שפה ושנה
+          </span>
+          <span className="font-mono-tech text-[10px] text-[#858A81]">{isLangYearOpen ? '^' : '˅'}</span>
+        </button>
+
+        {isLangYearOpen && (
+          <>
         <div className="text-[11px] text-[#52574F] mt-4 mb-2">שפה</div>
         <div className="flex flex-wrap gap-1.5">
           {(showAllLanguages ? languageOptions : languageOptions.slice(0, 12)).map(([lang, count]) => {
@@ -1329,6 +1346,8 @@ function App() {
             <YearWheel years={yearsDesc} value={yearTo} onChange={setYearTo} />
           </div>
         </div>
+          </>
+        )}
       </div>
 
       <div className="pb-4 border-b border-[#DCD7CE]">
