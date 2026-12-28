@@ -121,7 +121,8 @@ export function processRawMovies(rawList, schemaArg) {
     schema.forEach((s) => {
       const mid = s.max === 5 ? 3 : 5;
       let val = dna[s.key] ?? item[s.key] ?? mid;
-      val = Math.round(Number(val));
+      // דיוק עשרוני: הציונים המשוקללים מגיעים בשבר עשרוני, לא לעגל כאן
+      val = Math.round(Number(val) * 10) / 10;
       if (isNaN(val)) val = mid;
       movie.dna[s.key] = Math.max(s.min, Math.min(s.max, val));
     });
@@ -242,6 +243,6 @@ export function resolveAssetUrl(localPath) {
       return clean;
     }
   }
-  if (/^(posters|directors)\//.test(clean)) return `/${clean}`;
+  if (/^(posters|directors|posters2|directors2)\//.test(clean)) return `/${clean}`;
   return ASSETS_BASE_URL ? `${ASSETS_BASE_URL}/${clean}` : `/${clean}`;
 }
