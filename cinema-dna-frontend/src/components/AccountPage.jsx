@@ -188,6 +188,7 @@ export default function AccountPage() {
   const [username, setUsername] = useState('');
   const [tab, setTab] = useState('all');
   const [ready, setReady] = useState(false);
+  const [authError, setAuthError] = useState(false);
   const fileRef = useRef(null);
 
   const byName = useMemo(() => {
@@ -222,6 +223,7 @@ export default function AccountPage() {
   };
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('e')) setAuthError(true);
     fetch('/final_classified_db.json')
       .then((r) => r.json())
       .then((rows) => setCorpus(rows.map(toFilm)))
@@ -382,6 +384,7 @@ export default function AccountPage() {
             </svg>
             כניסה עם Google
           </a>
+          {authError && <div className="cd-err">ההתחברות לא הושלמה</div>}
         </div>
       )}
 
