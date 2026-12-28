@@ -1,0 +1,57 @@
+name: publish-corpus
+
+# GitHub's web uploader sometimes commits the corpus under a suffixed name
+# ("final_classified_db (2).json"). This moves any such file over the canonical
+# name and pushes, so the site serves it.
+on:
+  push:
+    paths:
+      - .github/workflows/publish-corpus.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-corpus
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Move a suffixed corpus over the canonical file
+        run: |
+          set -e
+          cd cinema-dna-frontend/public
+          shopt -s nullglob
+          strays=(final_classified_db*.json)
+          found=0
+          for f in "${strays[@]}"; do
+            case "$f" in
+              "final_classified_db.json") continue ;;
+            esac
+            echo "moving $f"
+            mv -f "$f" final_classified_db.json
+            found=1
+          done
+          if [ "$found" = "0" ]; then
+            echo "nothing to move"
+          fi
+      - name: Commit and push
+        run: |
+          set -e
+          git config user.name "cinema-dna-bot"
+          git config user.email "cinema-dna-bot@users.noreply.github.com"
+          git add -A cinema-dna-frontend/public
+          if git diff --cached --quiet; then
+            echo "no change"
+            exit 0
+          fi
+          git commit -m "Serve the corrected corpus under its canonical name"
+          git pull --rebase origin main
+          git push origin main
