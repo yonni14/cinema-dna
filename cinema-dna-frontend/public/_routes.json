@@ -1,5 +1,10 @@
 {
   "version": 1,
-  "include": ["/posters/*", "/directors/*", "/api/*"],
+  "include": [
+    "/posters/*",
+    "/directors/*",
+    "/api/*",
+    "/posters2/*"
+  ],
   "exclude": []
 }
