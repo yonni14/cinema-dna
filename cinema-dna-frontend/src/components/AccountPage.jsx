@@ -149,29 +149,54 @@ function closestAxes(film, profile) {
   return { near, far };
 }
 
-function Stars({ value, onPick }) {
+function Stars({ value, onPick, onClear }) {
+  const set = value != null;
   return (
-    <div className={'cd-stars' + (onPick ? ' pick' : '')}>
+    <div className={'cd-stars' + (onPick ? ' pick' : '') + (set ? ' set' : '')}>
       {[1, 2, 3, 4, 5].map((n) => {
-        const on = value != null && value >= n - 0.25;
-        return onPick ? (
+        const on = set && value >= n - 0.25;
+        if (!onPick) {
+          return (
+            <span key={n} className={'cd-star' + (on ? ' on' : '')} aria-hidden="true">
+              {on ? '★' : '☆'}
+            </span>
+          );
+        }
+        return (
           <button
             key={n}
             type="button"
             className={'cd-star' + (on ? ' on' : '')}
             onClick={() => onPick(n)}
             aria-label={`${n} כוכבים`}
+            aria-pressed={set && value === n}
           >
-            ★
+            {on ? '★' : '☆'}
           </button>
-        ) : (
-          <span key={n} className={'cd-star' + (on ? ' on' : '')}>
-            ★
-          </span>
         );
       })}
+      {set && <b className="cd-val">{Number.isInteger(value) ? value : Number(value).toFixed(1)}</b>}
+      {set && onClear && (
+        <button type="button" className="cd-clear" onClick={onClear} aria-label="ביטול הדירוג">
+          ×
+        </button>
+      )}
     </div>
   );
+}
+
+// סימון מצב ההתחברות לדף הבית (cinema-dna.pages.dev) דרך קוקי קריא על הדומיין המשותף.
+const ME_COOKIE = 'cdna_me';
+function writeMeCookie(user) {
+  const shared = /(^|\.)cinema-dna\.pages\.dev$/.test(window.location.hostname)
+    ? '; Domain=.cinema-dna.pages.dev'
+    : '';
+  if (!user) {
+    document.cookie = `${ME_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${shared}`;
+    return;
+  }
+  const value = encodeURIComponent(JSON.stringify({ n: user.name || '', p: user.picture || '' }));
+  document.cookie = `${ME_COOKIE}=${value}; Path=/; Max-Age=${30 * 86400}; SameSite=Lax${shared}`;
 }
 
 const poster = (p) => `/posters/${p}.webp`;
@@ -232,10 +257,13 @@ export default function AccountPage() {
       .then((r) => r.json())
       .then((data) => {
         setUser(data.user || null);
+        writeMeCookie(data.user || null);
         const map = {};
         for (const row of data.ratings || []) map[row.film_id] = row.rating;
         setRatings(map);
-        setScreen(data.user ? 'films' : 'signin');
+        const want = new URLSearchParams(window.location.search).get('s');
+        const allowed = ['films', 'rate', 'import'];
+        setScreen(data.user ? (allowed.includes(want) ? want : 'films') : 'signin');
       })
       .catch(() => setScreen('signin'))
       .finally(() => setReady(true));
@@ -265,13 +293,22 @@ export default function AccountPage() {
   const current = selected ? byId.get(selected) : null;
 
   async function saveRating(filmId, value) {
-    setRatings((prev) => ({ ...prev, [filmId]: value }));
+    setRatings((prev) => {
+      const next = { ...prev };
+      if (value == null) delete next[filmId];
+      else next[filmId] = value;
+      return next;
+    });
+    setError('');
     try {
-      const res = await fetch('/api/ratings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ film_id: filmId, rating: value }),
-      });
+      const res =
+        value == null
+          ? await fetch(`/api/ratings?film_id=${encodeURIComponent(filmId)}`, { method: 'DELETE' })
+          : await fetch('/api/ratings', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ film_id: filmId, rating: value }),
+            });
       if (!res.ok) throw new Error('save');
     } catch {
       setError('הדירוג לא נשמר');
@@ -363,7 +400,14 @@ export default function AccountPage() {
           <span className="cd-num">02</span>
         </div>
         {user ? (
-          <button type="button" className="cd-link" onClick={() => { window.location.href = '/api/auth/logout'; }}>
+          <button
+            type="button"
+            className="cd-link"
+            onClick={() => {
+              writeMeCookie(null);
+              window.location.href = '/api/auth/logout';
+            }}
+          >
             יציאה
           </button>
         ) : (
@@ -450,7 +494,11 @@ export default function AccountPage() {
                 <div className="cd-rate-info">
                   <div className="cd-ht">{f.h}</div>
                   <div className="cd-meta">{f.y}</div>
-                  <Stars value={ratings[f.id]} onPick={(v) => saveRating(f.id, v)} />
+                  <Stars
+                    value={ratings[f.id]}
+                    onPick={(v) => saveRating(f.id, v)}
+                    onClear={() => saveRating(f.id, null)}
+                  />
                 </div>
               </div>
             ))}
