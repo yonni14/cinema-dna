@@ -51,14 +51,14 @@ const norm = (s) =>
     .replace(/^the /, '');
 
 function toFilm(raw) {
-  const poster = String(raw.local_poster || '').match(/(\d+)/);
+  const posterPath = String(raw.local_poster || '');
   return {
     id: raw.id,
     h: raw.h_title,
     e: raw.e_title,
     y: raw.year,
     d: raw.director_h,
-    p: poster ? Number(poster[1]) : 0,
+    p: posterPath,
     a: AXES.map((k) => Number(raw.dna && raw.dna[k]) || 0),
   };
 }
@@ -199,7 +199,13 @@ function writeMeCookie(user) {
   document.cookie = `${ME_COOKIE}=${value}; Path=/; Max-Age=${30 * 86400}; SameSite=Lax${shared}`;
 }
 
-const poster = (p) => `/posters/${p}.webp`;
+// תמונות: הנתיב כמו שהוא במאגר (posters/N.webp או posters2/cXXXX.webp); תמונת ריק כשאין פוסטר.
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const poster = (p) => {
+  const s = String(p || '');
+  if (!s) return BLANK;
+  return s.startsWith('/') ? s : `/${s}`;
+};
 
 export default function AccountPage() {
   const [corpus, setCorpus] = useState([]);
