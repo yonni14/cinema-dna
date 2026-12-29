@@ -575,6 +575,27 @@ function App() {
 
   const [yearFrom, yearTo] = yearRange || yearBounds;
 
+  // קיצורי עשורים לסינון השנים: טווחי השנים במאגר נגזרים מהנתונים, והעשורים מקלים לקפוץ לטווח
+  const decadeOptions = useMemo(() => {
+    const counts = new Map();
+    for (const mv of allMovies) {
+      const y = Number(mv.year);
+      if (!Number.isFinite(y) || y <= 0) continue;
+      const d = Math.floor(y / 10) * 10;
+      counts.set(d, (counts.get(d) || 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[0] - a[0]);
+  }, [allMovies]);
+
+  const yearCount = useMemo(
+    () =>
+      allMovies.filter((mv) => {
+        const y = Number(mv.year);
+        return Number.isFinite(y) && y >= yearFrom && y <= yearTo;
+      }).length,
+    [allMovies, yearFrom, yearTo]
+  );
+
   const setYearFrom = (y) => setYearRange([Math.min(y, yearTo), yearTo]);
   const setYearTo = (y) => setYearRange([yearFrom, Math.max(y, yearFrom)]);
   const toggleLanguage = (lang) =>
@@ -1597,7 +1618,39 @@ function App() {
           )}
         </div>
 
-        <div className="text-[11px] text-[#52574F] mt-4 mb-2">שנה</div>
+        <div className="flex items-baseline justify-between mt-4 mb-2">
+          <span className="text-[11px] text-[#52574F]">שנה</span>
+          <span className="font-mono-tech text-[10px] tracking-wider text-[#858A81]" dir="ltr">
+            {yearCount.toLocaleString()} FILMS
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-1.5 mb-3">
+          {decadeOptions.map(([decade, count]) => {
+            const lo = Math.max(yearBounds[0], decade);
+            const hi = Math.min(yearBounds[1], decade + 9);
+            const isOn = yearFrom === lo && yearTo === hi;
+            return (
+              <button
+                key={decade}
+                type="button"
+                onClick={() => {
+                  setYearRange(isOn ? null : [lo, hi]);
+                  setDisplayLimit(40);
+                }}
+                aria-pressed={isOn}
+                className={`font-mono-tech text-[10px] tracking-wider px-2 py-[3px] border cursor-pointer transition-colors ${
+                  isOn
+                    ? 'bg-[#141614] border-[#141614] text-[#F7F5F0]'
+                    : 'bg-transparent border-[#DCD7CE] text-[#52574F] hover:border-[#141614]'
+                }`}
+                dir="ltr"
+              >
+                {decade}s
+                <span className={`text-[9px] mr-1.5 ${isOn ? 'text-[#B9BDB6]' : 'text-[#858A81]'}`}>{count}</span>
+              </button>
+            );
+          })}
+        </div>
         <div className="flex gap-2.5 items-start">
           <div className="flex-1 flex flex-col gap-1.5">
             <span className="font-mono-tech text-[9px] tracking-[0.14em] text-[#858A81]">FROM</span>
