@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Settings, X, SlidersHorizontal, ArrowRight, ArrowLeft } from 'lucide-react';
+import { Settings, X, SlidersHorizontal, ArrowRight, ArrowLeft, User } from 'lucide-react';
 import Slider from 'rc-slider';
 import 'rc-slider/assets/index.css';
 import { processRawMovies, buildSchema, getVectorKeys, getRecommendations, loadSourceScores, DEFAULT_WEIGHTS, resolveAssetUrl } from './engine';
@@ -12,6 +12,9 @@ import AdminRequests from './components/AdminRequests';
 import { findCorpusMovie, searchFilms, TMDB_POSTER_THUMB } from './filmRequest';
 import { useViewHistory } from './viewHistory';
 import { heCountry, heLanguage } from './locale';
+
+// האזור האישי (כניסה, דירוג אישי, ייבוא מועדפים) מתארח באפליקציית user-area.
+const ACCOUNT_URL = 'https://user-area.cinema-dna.pages.dev';
 
 // העשרת סרט מהמאגר לשדות התצוגה (כותרות, במאי ווקטור ה-DNA)
 const enrichMovie = (movie) => ({
@@ -310,6 +313,36 @@ function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
   const [weights, setWeights] = useState(DEFAULT_WEIGHTS);
+
+  // ---- כניסת חשבון: מצב מחובר/לא מחובר נקרא מקוקי שהאזור האישי כותב ----
+  const [isAccountOpen, setIsAccountOpen] = useState(false);
+  const [me, setMe] = useState(null);
+  const accountRef = useRef(null);
+  useEffect(() => {
+    const read = () => {
+      const hit = document.cookie.match(/(?:^|;\s*)cdna_me=([^;]*)/);
+      if (!hit) {
+        setMe(null);
+        return;
+      }
+      try {
+        setMe(JSON.parse(decodeURIComponent(hit[1])));
+      } catch {
+        setMe(null);
+      }
+    };
+    read();
+    window.addEventListener('focus', read);
+    return () => window.removeEventListener('focus', read);
+  }, []);
+  useEffect(() => {
+    if (!isAccountOpen) return undefined;
+    const close = (e) => {
+      if (accountRef.current && !accountRef.current.contains(e.target)) setIsAccountOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [isAccountOpen]);
 
   // ---- היסטוריית תצוגה: כפתור "אחורה" מחזיר למצב הקודם ולא מוציא מהאתר ----
   const findMovieById = (id) => allMovies.find((m) => String(m.id) === String(id)) || null;
@@ -1748,6 +1781,68 @@ function App() {
 
         {/* DATASET METADATA */}
         <div className="flex items-center flex-wrap gap-3 max-w-full" dir="ltr">
+          <div className="relative" ref={accountRef}>
+            <button
+              type="button"
+              onClick={() => setIsAccountOpen((v) => !v)}
+              aria-label="חשבון"
+              aria-expanded={isAccountOpen}
+              className="w-[30px] h-[30px] border border-[#DCD7CE] hover:border-[#141614] transition-colors flex items-center justify-center overflow-hidden cursor-pointer"
+            >
+              {me?.p ? (
+                <img src={me.p} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+              ) : (
+                <User className={me ? 'w-4 h-4 text-[#141614]' : 'w-4 h-4 text-[#858A81]'} />
+              )}
+            </button>
+
+            {isAccountOpen && (
+              <div
+                className="absolute z-50 top-[36px] left-0 min-w-[176px] bg-[#F7F5F0] border border-[#B2ACA0] shadow-sm"
+                dir="rtl"
+              >
+                {me?.n && (
+                  <div className="px-3 py-2 border-b border-[#DCD7CE] text-[11px] font-semibold text-[#141614] truncate">
+                    {me.n}
+                  </div>
+                )}
+                {!me && (
+                  <a
+                    href={`${ACCOUNT_URL}/account`}
+                    className="block px-3 py-2 text-[11px] font-semibold text-[#141614] hover:bg-[#EFECE4] border-b border-[#DCD7CE]/60"
+                  >
+                    כניסה לחשבון
+                  </a>
+                )}
+                <a
+                  href={`${ACCOUNT_URL}/account?s=films`}
+                  className="block px-3 py-2 text-[11px] text-[#141614] hover:bg-[#EFECE4] border-b border-[#DCD7CE]/60"
+                >
+                  הסרטים שלי
+                </a>
+                <a
+                  href={`${ACCOUNT_URL}/account?s=rate`}
+                  className="block px-3 py-2 text-[11px] text-[#141614] hover:bg-[#EFECE4] border-b border-[#DCD7CE]/60"
+                >
+                  דירוג אישי
+                </a>
+                <a
+                  href={`${ACCOUNT_URL}/account?s=import`}
+                  className="block px-3 py-2 text-[11px] text-[#141614] hover:bg-[#EFECE4] border-b border-[#DCD7CE]/60"
+                >
+                  ייבוא מועדפים
+                </a>
+                {me && (
+                  <a
+                    href={`${ACCOUNT_URL}/api/auth/logout`}
+                    className="block px-3 py-2 text-[11px] text-[#858A81] hover:bg-[#EFECE4]"
+                  >
+                    יציאה
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => {
