@@ -2534,10 +2534,7 @@ function App() {
               renderMatchAnalysisBody()
             ) : (
               <div className="space-y-4 font-mono-tech text-[10px] text-[#858A81]" dir="ltr">
-                <p className="font-sans text-xs text-[#52574F] leading-relaxed" dir="rtl">
-                  בחר סרט מהגריד כדי לטעון ניתוח מרחק מנהטן משוקלל והשוואת {vectorKeys.length} צירים מלאה.
-                </p>
-                <div className="pt-4 border-t border-[#DCD7CE] space-y-1.5">
+                <div className="border-t border-[#DCD7CE] space-y-1.5">
                   <div className="flex justify-between">
                     <span>CORPUS</span>
                     <span className="text-[#141614]">{allMovies.length} FILMS</span>
