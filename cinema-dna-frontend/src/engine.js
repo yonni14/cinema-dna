@@ -71,7 +71,8 @@ function parseThemes(v) {
 }
 
 function parsePeakThreshold(v) {
-  const n = Math.round(Number(v));
+  // ערך רציף עם ספרה אחת: עיגול לשלם היה הופך 3.4 ל-3 ומכניס סרטים לסינון לא נכון
+  const n = Math.round(Number(v) * 10) / 10;
   return Number.isFinite(n) && n >= 1 && n <= 4 ? n : null;
 }
 
