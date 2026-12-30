@@ -9,6 +9,8 @@ import RatingSuggestionModal from './components/RatingSuggestionModal';
 import TheoryPage from './components/TheoryPage';
 import FilmRequestModal, { InCorpusModal } from './components/FilmRequestModal';
 import AdminRequests from './components/AdminRequests';
+import MoodRows from './components/MoodRows';
+import { buildMoodRows } from './moodPresets';
 import { findCorpusMovie, searchFilms, TMDB_POSTER_THUMB } from './filmRequest';
 import { useViewHistory } from './viewHistory';
 import { heCountry, heLanguage } from './locale';
@@ -619,6 +621,12 @@ function App() {
       return range[0] > (item.min ?? 1) || range[1] < (item.max ?? 10);
     });
   }, [schema, numFilters, activeTriggerCount, selectedLanguages, yearRange, yearBounds]);
+
+  // שורות מצב רוח: חברות אובייקטיבית לפי פריסט, סדר פנימי לפי הפרופיל האישי
+  const moodRows = useMemo(() => {
+    if (!allMovies.length) return [];
+    return buildMoodRows(allMovies);
+  }, [allMovies]);
 
   const handleMovieSelect = (id, options = {}) => {
     if (id === undefined || id === null) return;
@@ -2499,6 +2507,16 @@ function App() {
             )}
 
             </div>
+            )}
+
+            {/* שורות מצב רוח — סקשן בית מעל הקטלוג */}
+            {!selectedMovie && !selectedDirector && currentPage === 'home' && !hasActiveFilters && moodRows.length > 0 && (
+              <MoodRows
+                rows={moodRows}
+                getImageUrl={getImageUrl}
+                onImgError={handleImgError}
+                onSelect={handleMovieSelect}
+              />
             )}
 
             {/* MOVIE GRID */}
