@@ -76,6 +76,51 @@ function parsePeakThreshold(v) {
   return Number.isFinite(n) && n >= 1 && n <= 4 ? n : null;
 }
 
+/** הסכימה שמוצגת באפליקציה, לפי רשימת הצירים שהשרת מדווח שקיימים במאגר. */
+export function buildSchemaFromMeta(meta) {
+  const keys = Array.isArray(meta && meta.keys) ? meta.keys : [];
+  const full = [...DNA_SCHEMA, ...NEW_AXES];
+  const present = full.filter((s) => keys.includes(s.key));
+  return present.length ? present : DNA_SCHEMA;
+}
+
+/**
+ * עיבוד הקורפוס הפומבי (מטא-דאטה בלבד, בלי ציונים) לאובייקטים של התצוגה.
+ * שדות ה-DNA נשארים ריקים עד שהשרת מחזיר אותם לסרט שנפתח.
+ */
+export function processPublicFilms(rawList, schemaArg) {
+  const schema = schemaArg || DNA_SCHEMA;
+  return rawList.map((item, idx) => {
+    const awards = item.awards || {};
+    return {
+      id: idx,
+      orig_id: item.id || String(idx),
+      h_title: item.h_title || item.display_h || "ללא שם",
+      e_title: item.e_title || item.display_e || "",
+      year: parseInt(item.year || 0, 10),
+      director_h: item.director_h || item.display_dir || "לא ידוע",
+      director_e: item.director_e || "",
+      local_poster: item.local_poster || "",
+      description: item.description || "",
+      wiki_url: item.wiki_url || "",
+      imdb_id: item.imdb_id || "",
+      director_nm_id: item.director_nm_id || "",
+      director_wiki_url: item.director_wiki_url || "",
+      local_director_image: item.local_director_image || "",
+      oscar_wins: parseInt(item.oscar_wins ?? awards.oscar_wins ?? 0, 10),
+      oscar_nominations: parseInt(item.oscar_nominations ?? awards.oscar_nominations ?? 0, 10),
+      trigger_warnings: parseTriggerWarnings(item.trigger_warnings),
+      themes: parseThemes(item.themes),
+      languages: Array.isArray(item.languages) ? item.languages.filter(Boolean) : [],
+      countries: Array.isArray(item.countries) ? item.countries.filter(Boolean) : [],
+      genres: Array.isArray(item.genres) ? item.genres.filter(Boolean) : [],
+      zKeys: getVectorKeys(schema),
+      dna: {},
+      dnaReady: false,
+    };
+  });
+}
+
 /**
  * עיבוד ראשוני של הנתונים מה-JSON:
  * שומר על חישוב ממוצע וסטיית תקן, ומשאיר וקטור z-score נקי
