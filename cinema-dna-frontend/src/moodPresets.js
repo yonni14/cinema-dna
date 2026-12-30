@@ -22,8 +22,10 @@
 
 import { DEFAULT_WEIGHTS } from './engine';
 
-// A row shows this many films; the rest of the row keeps scrolling.
-export const ROW_LENGTH = 24;
+// A rail starts with this many films and appends ROW_CHUNK more as the visitor
+// scrolls sideways, until the row's full membership is exhausted.
+export const ROW_INITIAL = 24;
+export const ROW_CHUNK = 24;
 
 // Films from this year onward come first inside every row.
 export const MODERN_FROM_YEAR = 1990;
@@ -138,10 +140,12 @@ function axisStats(movies, keys) {
 
 /**
  * Build every mood row from the processed corpus.
- * Returns [{ name, films: [movie, ...] }], skipping rows with no films.
+ * Returns [{ name, films: [movie, ...] }] with the row's full membership, already
+ * in order, skipping rows with no films. The component decides how much of that
+ * list it renders and appends the rest as the rail is scrolled.
  */
 export function buildMoodRows(movies, options = {}) {
-  const { profile = PERSONAL_PROFILE, rowLength = ROW_LENGTH } = options;
+  const { profile = PERSONAL_PROFILE } = options;
   if (!movies || movies.length === 0) return [];
 
   const keys = movies[0].zKeys || Object.keys(DEFAULT_WEIGHTS);
@@ -194,7 +198,7 @@ export function buildMoodRows(movies, options = {}) {
       return a.taste - b.taste;
     });
 
-    const films = inRow.slice(0, rowLength).map((item) => item.movie);
+    const films = inRow.map((item) => item.movie);
     if (films.length > 0) rows.push({ name: preset.name, films });
   }
   return rows;
