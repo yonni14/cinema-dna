@@ -1,7 +1,7 @@
 import { buildSourceStore, sourceAxisDistance } from './sourceSimilarity';
 
 export const DNA_SCHEMA = [
-  { key: "chamber_intimacy", label: "קאמריות ואינטימיות פנים", min: 1, max: 10, weight: 1.5, category: "הזירה והמבע הקולנועי", low_label: "אפי ופתוח", high_label: "קאמרי ואינטימי" },
+  { key: "chamber_intimacy", label: "קאמריות ואינטימיות פנים", min: 1, max: 10, weight: 0.75, category: "הזירה והמבע הקולנועי", low_label: "אפי ופתוח", high_label: "קאמרי ואינטימי" },
   { key: "emotional_restraint", label: "איפוק רגשי וסאבטקסט", min: 1, max: 10, weight: 1.4, category: "הזירה והמבע הקולנועי", low_label: "מתפרץ וסוער", high_label: "מאופק ושקט" },
   { key: "plot_vs_mood", label: "מנוע: עלילה מול הוויה", min: 1, max: 10, weight: 1.4, category: "הזירה והמבע הקולנועי", low_label: "מונחה עלילה", high_label: "מונחה אווירה וזמן" },
   { key: "raw_vs_stylized", label: "ריאליזם מול סגנון מוקפד", min: 1, max: 10, weight: 1.2, category: "הזירה והמבע הקולנועי", low_label: "גולמי ומחוספס", high_label: "מסוגנן ומהונדס" },
