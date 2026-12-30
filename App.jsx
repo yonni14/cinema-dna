@@ -483,7 +483,7 @@ function App() {
     const load = async () => {
       try {
         const [catalogRes, metaRes] = await Promise.all([
-          apiFetch(`/films_public.json?v=${Date.now()}`),
+          apiFetch('/api/catalog'),
           apiFetch('/api/meta'),
         ]);
         const catalog = await catalogRes.json();
