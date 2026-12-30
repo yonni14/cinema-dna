@@ -1,0 +1,175 @@
+/**
+ * טעינת מאגר הציונים בצד השרת.
+ *
+ * מקור האמת הוא D1 (טבלאות film_scores + corpus_meta). KV משמש שכבת חימום:
+ * מפתח אחד עם הבלוב המלא, עותק בכל PoP. אם אין KV (למשל בסביבה מקומית),
+ * הנתונים נבנים מ-D1. התוצאה נשמרת בזיכרון ה-isolate לזמן קצר כדי שלא כל
+ * בקשה תשלם על הקריאה.
+ */
+
+import { buildRuntime } from "./scores-core.js";
+
+const KV_KEY = "corpus:current";
+const CATALOG_KEY = "catalog:current";
+const CACHE_TTL_MS = 60 * 1000;
+
+let cache = null; // { version, runtime, at }
+
+function fresh(entry) {
+  return entry && Date.now() - entry.at < CACHE_TTL_MS;
+}
+
+async function fromKv(env) {
+  if (!env.SCORES_KV) return null;
+  try {
+    const raw = await env.SCORES_KV.get(KV_KEY, "json");
+    if (!raw || !Array.isArray(raw.ids) || !raw.ids.length) return null;
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+async function metaValue(env, name) {
+  try {
+    const row = await env.DB.prepare("SELECT value FROM corpus_meta WHERE name = ?1").bind(name).first();
+    return row ? row.value : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fromD1(env) {
+  if (!env.DB) return null;
+  const metaRaw = await metaValue(env, "meta");
+  if (!metaRaw) return null;
+  const meta = JSON.parse(metaRaw);
+
+  const { results } = await env.DB.prepare(
+    "SELECT film_id, vector, pv, ps, director FROM film_scores ORDER BY ord"
+  ).all();
+  const rows = results || [];
+  if (!rows.length) return null;
+
+  // מקורות הדמיון נשמרים בגושים (מגבלת גודל ערך בודד)
+  const countRaw = await metaValue(env, "sources:count");
+  let src = null;
+  if (countRaw) {
+    const count = Number(countRaw);
+    const parts = [];
+    for (let i = 0; i < count; i++) {
+      const part = await metaValue(env, `sources:${i}`);
+      if (part === null) {
+        parts.length = 0;
+        break;
+      }
+      parts.push(part);
+    }
+    if (parts.length) {
+      try {
+        src = JSON.parse(parts.join(""));
+      } catch {
+        src = null;
+      }
+    }
+  }
+
+  return {
+    v: meta.v,
+    keys: meta.keys,
+    means: meta.means,
+    stds: meta.stds,
+    ids: rows.map((r) => r.film_id),
+    vec: rows.map((r) => {
+      try {
+        return JSON.parse(r.vector);
+      } catch {
+        return [];
+      }
+    }),
+    pv: rows.map((r) => (r.pv === null || r.pv === undefined ? null : Number(r.pv))),
+    ps: rows.map((r) => (r.ps === null || r.ps === undefined ? null : Number(r.ps))),
+    dir: rows.map((r) => r.director || ""),
+    src,
+  };
+}
+
+let catalogCache = null;
+
+/**
+ * הקטלוג הפומבי (מטא-דאטה בלבד) יושב ב-KV ומגיע דרך /api/catalog.
+ * כך אין קובץ של 2MB בריפו, וכל עדכון קורפוס לא מחייב קומיט.
+ */
+export async function getCatalog(env) {
+  if (catalogCache && fresh(catalogCache)) return catalogCache.data;
+  if (!env.SCORES_KV) return null;
+  try {
+    const raw = await env.SCORES_KV.get(CATALOG_KEY);
+    if (!raw) return null;
+    catalogCache = { data: raw, at: Date.now() };
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+let metaCache = null;
+
+/**
+ * מטא-דאטה בלבד (בלי לבנות את כל הייצוג בזיכרון) — למסלול הטעינה הראשון.
+ * קורא שורה קטנה מ-D1; אם אין D1, נופל לבלוב של KV.
+ */
+export async function getCorpusMeta(env) {
+  if (metaCache && fresh(metaCache)) return metaCache.data;
+  const raw = await metaValue(env, "meta");
+  if (raw) {
+    try {
+      const data = JSON.parse(raw);
+      metaCache = { data, at: Date.now() };
+      return data;
+    } catch {
+      /* ממשיכים ל-KV */
+    }
+  }
+  const corpus = await fromKv(env);
+  if (!corpus) return null;
+  const data = {
+    v: corpus.v,
+    keys: corpus.keys,
+    means: corpus.means,
+    stds: corpus.stds,
+    count: corpus.ids.length,
+    hasPeak: (corpus.pv || []).some((v) => v !== null && v !== undefined),
+  };
+  metaCache = { data, at: Date.now() };
+  return data;
+}
+
+/** מחזיר {runtime, version} או null אם אין נתונים. */
+export async function getCorpus(env) {
+  if (fresh(cache)) return cache;
+
+  let corpus = await fromKv(env);
+  if (!corpus) corpus = await fromD1(env);
+  if (!corpus) return null;
+
+  const runtime = buildRuntime(corpus);
+  cache = { version: runtime.version, runtime, at: Date.now() };
+  return cache;
+}
+
+export function corpusJson(entry) {
+  const { runtime } = entry;
+  return {
+    v: runtime.version,
+    keys: runtime.keys,
+    means: runtime.means,
+    stds: runtime.stds,
+    ids: runtime.ids,
+    vec: runtime.raw,
+    pv: runtime.pv,
+    ps: runtime.ps,
+    dir: runtime.dir,
+    src: null,
+  };
+}
