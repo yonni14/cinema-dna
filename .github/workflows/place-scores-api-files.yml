@@ -1,0 +1,45 @@
+name: place-scores-api-files
+
+# One-off: the GitHub web uploader can only put files at the repo root.
+# This moves them into place on the scores-api branch and drops the public scores JSON.
+on:
+  push:
+    branches: [scores-api]
+    paths:
+      - .github/workflows/place-scores-api-files.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  place:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: scores-api
+      - name: Move files into place
+        run: |
+          set -e
+          F=cinema-dna-frontend
+          mkdir -p "$F/lib" "$F/functions/api/film"
+          mv App.jsx "$F/src/App.jsx"
+          mv engine.js "$F/src/engine.js"
+          mv films_public.json "$F/public/films_public.json"
+          mv scores-core.js corpus.js ratelimit.js "$F/lib/"
+          mv meta.js rank.js director.js "$F/functions/api/"
+          mv id.js "$F/functions/api/film/[id].js"
+          mv scores_schema.sql "$F/functions/scores_schema.sql"
+          mv publish_scores.mjs "$F/tools/publish_scores.mjs"
+          rm -f "$F/public/final_classified_db.json" "$F/public/similarity_sources.json"
+          node -e "const fs=require('fs');const p='$F/package.json';const j=JSON.parse(fs.readFileSync(p,'utf8'));j.scripts.publish='node tools/publish_scores.mjs';fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n')"
+      - name: Commit and push
+        run: |
+          set -e
+          git config user.name "cinema-dna-bot"
+          git config user.email "cinema-dna-bot@users.noreply.github.com"
+          git add -A
+          git commit -m "Place the scores API files, drop the public scores JSON"
+          git push origin scores-api
