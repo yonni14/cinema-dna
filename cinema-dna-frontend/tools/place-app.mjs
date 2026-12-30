@@ -1,6 +1,8 @@
-// Build step: the GitHub web uploader can only write at the repo root, so the
-// canonical App.jsx lives at ../App.jsx on this branch. Copy it into src/
-// before the build. On main there is no ../App.jsx and this is a no-op.
+// Build step: the GitHub web uploader can only write at the repo root, so on this
+// branch the canonical App.jsx and engine.js live at ../. Copy them into src/
+// before the build. On main those files do not exist and this is a no-op.
 import { copyFileSync, existsSync } from "node:fs";
 
-if (existsSync("../App.jsx")) copyFileSync("../App.jsx", "src/App.jsx");
+for (const name of ["App.jsx", "engine.js"]) {
+  if (existsSync(`../${name}`)) copyFileSync(`../${name}`, `src/${name}`);
+}
