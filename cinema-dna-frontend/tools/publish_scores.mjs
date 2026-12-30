@@ -159,7 +159,7 @@ async function d1(sql, params = []) {
   });
 }
 
-export async function upload(corpus, version, publicPayload) {
+export async function upload(corpus, version) {
   console.log("→ D1: סכימה");
   await d1(
     "CREATE TABLE IF NOT EXISTS film_scores (film_id TEXT PRIMARY KEY, ord INTEGER NOT NULL, vector TEXT NOT NULL, pv REAL, ps REAL, director TEXT)"
@@ -210,12 +210,6 @@ export async function upload(corpus, version, publicPayload) {
 
   const kv = process.env.KV_NAMESPACE_ID;
   if (kv) {
-    console.log("→ KV: קטלוג פומבי");
-    await cf(`/storage/kv/namespaces/${kv}/values/catalog:current`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify(publicPayload),
-    });
     console.log("→ KV: בלוב חם");
     const blob = JSON.stringify({
       v: version,
@@ -268,7 +262,7 @@ async function main() {
     console.log("dry-run: לא הועלה דבר לשרת");
     return;
   }
-  await upload(corpus, version, pub);
+  await upload(corpus, version);
   console.log("הושלם.");
 }
 

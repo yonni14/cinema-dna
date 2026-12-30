@@ -18,10 +18,3 @@ CREATE TABLE IF NOT EXISTS corpus_meta (
   name  TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
-
--- מונה הגבלת קצב: שורה אחת לכל IP לכל דקה.
-CREATE TABLE IF NOT EXISTS rate_limit (
-  bucket     TEXT PRIMARY KEY,
-  count      INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL
-);

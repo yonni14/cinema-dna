@@ -8,7 +8,8 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "prebuild": "node -e \"require('fs').copyFileSync('../App.jsx','src/App.jsx')\""
+    "prebuild": "node -e \"require('fs').copyFileSync('../App.jsx','src/App.jsx')\"",
+    "publish": "node tools/publish_scores.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.2",

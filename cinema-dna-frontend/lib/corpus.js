@@ -10,7 +10,6 @@
 import { buildRuntime } from "./scores-core.js";
 
 const KV_KEY = "corpus:current";
-const CATALOG_KEY = "catalog:current";
 const CACHE_TTL_MS = 60 * 1000;
 
 let cache = null; // { version, runtime, at }
@@ -92,25 +91,6 @@ async function fromD1(env) {
     dir: rows.map((r) => r.director || ""),
     src,
   };
-}
-
-let catalogCache = null;
-
-/**
- * הקטלוג הפומבי (מטא-דאטה בלבד) יושב ב-KV ומגיע דרך /api/catalog.
- * כך אין קובץ של 2MB בריפו, וכל עדכון קורפוס לא מחייב קומיט.
- */
-export async function getCatalog(env) {
-  if (catalogCache && fresh(catalogCache)) return catalogCache.data;
-  if (!env.SCORES_KV) return null;
-  try {
-    const raw = await env.SCORES_KV.get(CATALOG_KEY);
-    if (!raw) return null;
-    catalogCache = { data: raw, at: Date.now() };
-    return raw;
-  } catch {
-    return null;
-  }
 }
 
 let metaCache = null;
