@@ -21,6 +21,13 @@ const numOrNull = (v) => {
 
 const strOrNull = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
+// פרטיות: לא שומרים IP גולמי. שומרים גיבוב חד-כיווני עם מלח קבוע,
+// כמו בבקשות סרטים (functions/api/film-request.js).
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export async function onRequestPost(context) {
   const { request, env } = context;
 
@@ -55,7 +62,10 @@ export async function onRequestPost(context) {
       });
     }
 
-    const clientIP = request.headers.get("CF-Connecting-IP") || "unknown";
+    const rawIp = request.headers.get("CF-Connecting-IP") || "";
+    const ipHash = rawIp
+      ? (await sha256Hex(`${rawIp}|cinema-dna-rating-suggestion`)).slice(0, 32)
+      : null;
 
     // Map the changes array onto the table's per-axis columns.
     const byAxis = {};
@@ -92,7 +102,7 @@ export async function onRequestPost(context) {
       )
     `;
 
-    await env.DB.prepare(query).bind(movie_id, movie_title, clientIP, ...pairs).run();
+    await env.DB.prepare(query).bind(movie_id, movie_title, ipHash, ...pairs).run();
 
     return new Response(JSON.stringify({ success: true, message: "Suggestion recorded successfully" }), {
       status: 200,
