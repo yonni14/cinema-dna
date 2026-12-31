@@ -937,25 +937,37 @@ function App() {
     }
   }, []);
 
-  // שורות מצב הרוח מתחילות להיטען מיד עם עליית האפליקציה, במקביל לקטלוג,
-  // ולא ממתינות לו. MoodRows צורך את ההבטחות האלה כשהוא עולה.
-  const moodPrefetchRef = useRef(new Map());
+  // שורות מצב הרוח מגיעות בבקשה אחת (/api/moods) שמוקדמת עם עליית האפליקציה,
+  // במקביל לקטלוג: בדיקת קצב וסשן אחת לשבע שורות, לא שבע.
+  const moodBatchRef = useRef(null);
   useEffect(() => {
-    MOOD_ROW_NAMES.forEach((_, i) => {
-      if (!moodPrefetchRef.current.has(i)) {
-        moodPrefetchRef.current.set(i, fetchMoodRow(i, 0, ROW_INITIAL));
-      }
-    });
-  }, [fetchMoodRow]);
+    if (!moodBatchRef.current) {
+      moodBatchRef.current = apiFetch('/api/moods', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ limit: ROW_INITIAL }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null);
+    }
+  }, []);
 
   const fetchRowWithPrefetch = useCallback(
     async (preset, offset, limit) => {
       if (offset === 0) {
-        const pending = moodPrefetchRef.current.get(preset);
-        if (pending) {
-          moodPrefetchRef.current.delete(preset);
-          const data = await pending;
-          if (data) return data;
+        const batch = await moodBatchRef.current;
+        const row = batch && Array.isArray(batch.rows) ? batch.rows.find((r) => r.preset === preset) : null;
+        if (row) {
+          return {
+            v: batch.v,
+            preset,
+            name: row.name,
+            total: row.total,
+            offset: 0,
+            limit,
+            done: row.done,
+            items: row.items,
+          };
         }
       }
       return fetchMoodRow(preset, offset, limit);
