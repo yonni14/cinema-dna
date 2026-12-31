@@ -113,25 +113,30 @@ export async function getCatalog(env) {
   }
 }
 
-let yearsCache = null;
+let modernCache = null;
 
 /**
- * שנות ההפצה לפי סדר המאגר (אותו סדר כמו film_scores.ord וקטלוג ה-KV).
- * שורות המצב רוח צריכות אותן כדי להציג קודם סרטים חדשים, והן לא יכולות
- * לקרוא את הקטלוג (2MB, יותר ממכסת ה-CPU של Pages Functions).
+ * דגל "מודרני" לכל סרט לפי סדר המאגר (אותו סדר כמו film_scores.ord):
+ * ביט אחד לכל סרט, ארוז כמחרוזת hex (1,870 ביטים = 468 תווים).
+ * שורות המצב רוח מציגות קודם סרטים מ-1990 ואילך, ואין להן גישה לשנת ההפצה
+ * (הקטלוג עצמו כבד מדי לקריאה בתוך Pages Function).
  */
-export async function getYears(env) {
-  if (yearsCache && fresh(yearsCache)) return yearsCache.data;
-  const raw = await metaValue(env, "years");
+export async function getModern(env) {
+  if (modernCache && fresh(modernCache)) return modernCache.data;
+  const raw = await metaValue(env, "modern");
   if (!raw) return null;
-  try {
-    const arr = JSON.parse(raw);
-    if (!Array.isArray(arr)) return null;
-    yearsCache = { data: arr, at: Date.now() };
-    return arr;
-  } catch {
-    return null;
+  const hex = String(raw).trim();
+  if (!/^[0-9a-f]+$/i.test(hex)) return null;
+  const flags = new Uint8Array(hex.length * 4);
+  for (let i = 0; i < hex.length; i += 1) {
+    const nib = parseInt(hex[i], 16);
+    flags[i * 4] = (nib >> 3) & 1;
+    flags[i * 4 + 1] = (nib >> 2) & 1;
+    flags[i * 4 + 2] = (nib >> 1) & 1;
+    flags[i * 4 + 3] = nib & 1;
   }
+  modernCache = { data: flags, at: Date.now() };
+  return flags;
 }
 
 let metaCache = null;
