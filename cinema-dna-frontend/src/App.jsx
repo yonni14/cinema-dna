@@ -916,12 +916,6 @@ function App() {
     return () => io.disconnect();
   }, [rank, loadMoreRank]);
 
-  // סינון מקומי (שפה/שנה/במאי) יכול לרוקן עמוד שלם — ממשיכים לבקש עד שיש מה להציג
-  useEffect(() => {
-    if (!rank || rank.done || rankLoading || rankMore) return;
-    if (filteredAndSortedMovies.length < 12 && rank.items.length < rank.total) loadMoreRank();
-  }, [filteredAndSortedMovies.length, rank, rankLoading, rankMore, loadMoreRank]);
-
   // סשן ה-API נפתח ברקע מיד בטעינה, כדי שהבקשה הראשונה לציונים כבר תוכל לעבור
   useEffect(() => {
     ensureSession();
@@ -1207,6 +1201,12 @@ function App() {
   const visibleMovies = filteredAndSortedMovies;
   // סך הסרטים ברשימה: מהשרת כשיש דירוג, אחרת מהקטלוג המקומי
   const listTotal = rank ? rank.total : filteredAndSortedMovies.length;
+
+  // סינון מקומי (שפה/שנה/במאי) יכול לרוקן עמוד שלם — ממשיכים לבקש עד שיש מה להציג
+  useEffect(() => {
+    if (!rank || rank.done || rankLoading || rankMore) return;
+    if (filteredAndSortedMovies.length < 12 && rank.items.length < rank.total) loadMoreRank();
+  }, [filteredAndSortedMovies.length, rank, rankLoading, rankMore, loadMoreRank]);
 
   // הסרט שאליו משווים (ריחוף בדסקטופ / סרט קודם / הדומה ביותר).
   // הווקטור שלו נשלף מהשרת לפי דרישה, ולכן ההשוואה מוצגת כשהציונים כבר כאן.
