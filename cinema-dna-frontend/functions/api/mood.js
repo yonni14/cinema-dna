@@ -7,7 +7,7 @@
 // החישוב רץ בשרת (lib/moods.js); הדפדפן מקבל מזהים וציוני דמיון בלבד,
 // ומבקש את העמוד הבא כשהגולילה מגיעה לקצה השורה.
 
-import { getCorpus, getYears } from "../../lib/corpus.js";
+import { getCorpus, getModern } from "../../lib/corpus.js";
 import { MOOD_PRESETS, ROW_CHUNK, ROW_INITIAL, buildRow } from "../../lib/moods.js";
 import { checkRateLimit, tooMany } from "../../lib/ratelimit.js";
 import { jsonResponse as json, requireSession } from "../../lib/session.js";
@@ -35,9 +35,9 @@ export async function onRequestPost({ request, env }) {
 
   const entry = await getCorpus(env);
   if (!entry) return json({ error: "corpus_unavailable" }, 503);
-  const years = await getYears(env);
+  const modern = await getModern(env);
 
-  const row = buildRow(entry.runtime, years, preset);
+  const row = buildRow(entry.runtime, modern, preset);
   const total = row.length;
   const offset = Math.max(0, Math.min(total, Number(body.offset) || 0));
   const pageSize = Math.min(MAX_PAGE, Math.max(1, Number(body.limit) || ROW_INITIAL));
