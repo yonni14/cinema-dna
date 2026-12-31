@@ -59,9 +59,9 @@ function MoodRow({ index, name, movieById, fetchRow, getImageUrl, onImgError, on
           setFailed(true);
           return;
         }
-        const page = data.items
-          .map(([id]) => movieById.get(id))
-          .filter(Boolean);
+        // שומרים מזהים בלבד; הכרטיסים נבנים מהקטלוג כשהוא מגיע, כך שהשורות
+        // מתחילות להיטען במקביל לקטלוג ולא אחריו.
+        const page = data.items.map(([id, sim]) => ({ id, sim }));
         setEntries((prev) => (offset === 0 ? page : [...prev, ...page]));
         countRef.current = (offset === 0 ? 0 : countRef.current) + data.items.length;
         doneRef.current = !!data.done;
@@ -74,7 +74,7 @@ function MoodRow({ index, name, movieById, fetchRow, getImageUrl, onImgError, on
         setLoading(false);
       }
     },
-    [fetchRow, index, movieById]
+    [fetchRow, index]
   );
 
   // השורה נטענת כשהקצה שלה מתקרב למסך — ולא כולן בבת אחת בטעינת העמוד.
@@ -104,7 +104,7 @@ function MoodRow({ index, name, movieById, fetchRow, getImageUrl, onImgError, on
     }
   };
 
-  if (failed && entries.length === 0) return null;
+  const cards = entries.map((e) => movieById.get(e.id)).filter(Boolean);
 
   return (
     <section ref={sectionRef}>
@@ -115,10 +115,15 @@ function MoodRow({ index, name, movieById, fetchRow, getImageUrl, onImgError, on
             LOADING
           </span>
         )}
+        {failed && !loading && (
+          <span className="font-mono-tech text-[10px] tracking-widest text-[#8B3A2F] uppercase pl-3">
+            שגיאה בטעינה
+          </span>
+        )}
       </div>
 
       <MoodRail
-        movies={entries}
+        movies={cards}
         getImageUrl={getImageUrl}
         onImgError={onImgError}
         onSelect={onSelect}
@@ -130,8 +135,6 @@ function MoodRow({ index, name, movieById, fetchRow, getImageUrl, onImgError, on
 }
 
 export default function MoodRows({ movieById, fetchRow, getImageUrl, onImgError, onSelect }) {
-  if (!movieById || movieById.size === 0) return null;
-
   return (
     <div className="space-y-8 md:space-y-10">
       {MOOD_ROW_NAMES.map((name, index) => (

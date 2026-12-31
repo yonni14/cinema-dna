@@ -2826,7 +2826,7 @@ function App() {
             )}
 
             {/* שורות מצב רוח — סקשן בית מעל הקטלוג */}
-            {!selectedMovie && !selectedDirector && currentPage === 'home' && !hasActiveFilters && allMovies.length > 0 && (
+            {!selectedMovie && !selectedDirector && currentPage === 'home' && !hasActiveFilters && (
               <div className="pb-12 mb-20 border-b border-[#DCD7CE]">
                 <MoodRows
                   movieById={movieIndexRef.current}
