@@ -9,12 +9,18 @@ const json = (body, status = 200, headers = {}) =>
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "public, max-age=300",
+      "Cache-Control": "public, max-age=60, s-maxage=60",
       ...headers,
     },
   });
 
-export async function onRequestGet({ env }) {
+export async function onRequestGet(context) {
+  const { request, env } = context;
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  if (cache) {
+    const hit = await cache.match(request);
+    if (hit) return hit;
+  }
   const meta = await getCorpusMeta(env);
   if (!meta) return json({ error: "corpus_unavailable" }, 503, { "Cache-Control": "no-store" });
 
@@ -32,7 +38,7 @@ export async function onRequestGet({ env }) {
     max: a.max,
   }));
 
-  return json({
+  const response = json({
     v: meta.v,
     count: meta.count,
     keys,
@@ -41,4 +47,8 @@ export async function onRequestGet({ env }) {
     stds,
     hasPeak: !!meta.hasPeak,
   });
+  if (cache && context.waitUntil) {
+    context.waitUntil(cache.put(request, response.clone()));
+  }
+  return response;
 }
