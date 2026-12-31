@@ -134,19 +134,37 @@ function passesPreset(runtime, i, preset) {
   return true;
 }
 
-const rowCache = new Map(); // `${version}:${presetIndex}` -> { at, rows: [{ i, sim }] }
+const allCache = new Map(); // version -> { at, rows: [ [{i, sim, taste}] ] }
 
 /**
- * בונה את השורה המלאה: אינדקסים בסדר התצוגה + ציון דמיון לכל סרט.
- * מחזיר [] אם הפריסט לא קיים.
+ * מחשב את שמונת השורות (בלי סינון כפולים) ומשמור לזמן קצר.
+ * הסדר בתוך כל שורה כאן הוא לפי טעם בלבד; חלוקת המודרניים מתבצעת בקריאה.
  */
-export function buildRow(runtime, years, presetIndex) {
+function computeAll(runtime) {
+  const key = String(runtime.version);
+  const hit = allCache.get(key);
+  if (hit && Date.now() - hit.at < 60000) return hit.rows;
+
+  const rows = MOOD_PRESETS.map((_, index) => computeRow(runtime, index));
+
+  // סינון כפולים: סרט שמופיע בכמה פריסטים נשאר בשורה שבה ציון הדמיון שלו
+  // הגבוה ביותר (שוויון נשבר לטובת הפריסט המוקדם ברשימה).
+  const best = new Map();
+  rows.forEach((row, index) => {
+    row.forEach((item) => {
+      const current = best.get(item.i);
+      if (!current || item.sim > current.sim) best.set(item.i, { row: index, sim: item.sim });
+    });
+  });
+  const deduped = rows.map((row, index) => row.filter((item) => best.get(item.i).row === index));
+
+  allCache.set(key, { at: Date.now(), rows: deduped });
+  return deduped;
+}
+
+function computeRow(runtime, presetIndex) {
   const preset = MOOD_PRESETS[presetIndex];
   if (!preset) return [];
-  const cacheKey = `${runtime.version}:${presetIndex}`;
-  const cached = rowCache.get(cacheKey);
-  if (cached && Date.now() - cached.at < 60000) return cached.rows;
-
   const keys = runtime.keys;
   const m = keys.length;
   const n = runtime.ids.length;
@@ -164,10 +182,7 @@ export function buildRow(runtime, years, presetIndex) {
   for (let i = 0; i < n; i += 1) {
     if (passesPreset(runtime, i, preset)) pool.push(i);
   }
-  if (!pool.length) {
-    rowCache.set(cacheKey, { at: Date.now(), rows: [] });
-    return [];
-  }
+  if (!pool.length) return [];
 
   const dists = [];
   const scored = pool.map((i) => {
@@ -199,16 +214,22 @@ export function buildRow(runtime, years, presetIndex) {
     rows.push({ i: item.i, sim: Math.round(sim * 10) / 10, taste });
   }
 
-  rows.sort((a, b) => {
-    const ay = Number(years && years[a.i]) || 0;
-    const by = Number(years && years[b.i]) || 0;
-    const aModern = ay >= MODERN_FROM_YEAR ? 0 : 1;
-    const bModern = by >= MODERN_FROM_YEAR ? 0 : 1;
+  rows.sort((a, b) => a.taste - b.taste);
+  return rows;
+}
+
+/**
+ * השורה המלאה של פריסט, מסוננת מכפולים ומסודרת: סרטים מ-1990 ואילך קודם,
+ * ואז הישנים, וכל קבוצה לפי קרבה לפרופיל האישי.
+ */
+export function buildRow(runtime, modern, presetIndex) {
+  const rows = computeAll(runtime);
+  const row = rows[presetIndex] || [];
+  const ordered = [...row].sort((a, b) => {
+    const aModern = modern && modern[a.i] ? 0 : 1;
+    const bModern = modern && modern[b.i] ? 0 : 1;
     if (aModern !== bModern) return aModern - bModern;
     return a.taste - b.taste;
   });
-
-  const out = rows.map(({ i, sim }) => ({ i, sim }));
-  rowCache.set(cacheKey, { at: Date.now(), rows: out });
-  return out;
+  return ordered.map(({ i, sim }) => ({ i, sim }));
 }
