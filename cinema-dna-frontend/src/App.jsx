@@ -10,6 +10,7 @@ import TheoryPage from './components/TheoryPage';
 import FilmRequestModal, { InCorpusModal } from './components/FilmRequestModal';
 import AdminRequests from './components/AdminRequests';
 import MoodRows from './components/MoodRows';
+import { MOOD_ROW_NAMES, ROW_INITIAL } from './moodPresets';
 import FilmCard from './components/FilmCard';
 import { getTurnstileToken } from './turnstile';
 import { findCorpusMovie, searchFilms, TMDB_POSTER_THUMB } from './filmRequest';
@@ -935,6 +936,32 @@ function App() {
       return null;
     }
   }, []);
+
+  // שורות מצב הרוח מתחילות להיטען מיד עם עליית האפליקציה, במקביל לקטלוג,
+  // ולא ממתינות לו. MoodRows צורך את ההבטחות האלה כשהוא עולה.
+  const moodPrefetchRef = useRef(new Map());
+  useEffect(() => {
+    MOOD_ROW_NAMES.forEach((_, i) => {
+      if (!moodPrefetchRef.current.has(i)) {
+        moodPrefetchRef.current.set(i, fetchMoodRow(i, 0, ROW_INITIAL));
+      }
+    });
+  }, [fetchMoodRow]);
+
+  const fetchRowWithPrefetch = useCallback(
+    async (preset, offset, limit) => {
+      if (offset === 0) {
+        const pending = moodPrefetchRef.current.get(preset);
+        if (pending) {
+          moodPrefetchRef.current.delete(preset);
+          const data = await pending;
+          if (data) return data;
+        }
+      }
+      return fetchMoodRow(preset, offset, limit);
+    },
+    [fetchMoodRow]
+  );
 
   // גלילה: כשהקצה של הרשימה מתקרב למסך מבקשים את העמוד הבא מהשרת
   useEffect(() => {
@@ -2830,7 +2857,7 @@ function App() {
               <div className="pb-12 mb-20 border-b border-[#DCD7CE]">
                 <MoodRows
                   movieById={movieIndexRef.current}
-                  fetchRow={fetchMoodRow}
+                  fetchRow={fetchRowWithPrefetch}
                   getImageUrl={getImageUrl}
                   onImgError={handleImgError}
                   onSelect={handleMovieSelect}
