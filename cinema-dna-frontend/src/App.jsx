@@ -1,20 +1,101 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Settings, X, SlidersHorizontal, ArrowRight, ArrowLeft, User } from 'lucide-react';
 import Slider from 'rc-slider';
 import 'rc-slider/assets/index.css';
-import { processRawMovies, buildSchema, getVectorKeys, getRecommendations, loadSourceScores, DEFAULT_WEIGHTS, resolveAssetUrl } from './engine';
+import { processPublicFilms, buildSchemaFromMeta, getVectorKeys, DEFAULT_WEIGHTS, resolveAssetUrl } from './engine';
 import { THEME_TRANSLATIONS } from './themes';
 import WeightsSettingsModal from './components/WeightsSettingsModal';
 import RatingSuggestionModal from './components/RatingSuggestionModal';
 import TheoryPage from './components/TheoryPage';
 import FilmRequestModal, { InCorpusModal } from './components/FilmRequestModal';
 import AdminRequests from './components/AdminRequests';
+import MoodRows from './components/MoodRows';
+import FilmCard from './components/FilmCard';
+import { getTurnstileToken } from './turnstile';
 import { findCorpusMovie, searchFilms, TMDB_POSTER_THUMB } from './filmRequest';
 import { useViewHistory } from './viewHistory';
 import { heCountry, heLanguage } from './locale';
 
 // האזור האישי (כניסה, דירוג אישי, ייבוא מועדפים) מתארח באפליקציית user-area.
 const ACCOUNT_URL = 'https://user-area.cinema-dna.pages.dev';
+
+// ---- סשן API ----
+// כל בקשה שנוגעת בציונים דורשת סשן (קוקי HttpOnly) שנוצר אחרי טרנסטיל
+// בלתי-נראה. 403 עם challenge_required = סשן חסר או מכסה נגמרה: מבקשים טוקן
+// חדש, פותחים סשן, ומנסים שוב — בלי שהמשתמש יראה משהו.
+let sessionReady = false;
+let sessionInflight = null;
+
+async function ensureSession(force = false) {
+  if (sessionReady && !force) return true;
+  if (sessionInflight) return sessionInflight;
+  sessionInflight = (async () => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const token = await getTurnstileToken();
+        const res = await fetch('/api/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token }),
+        });
+        if (res.ok) {
+          sessionReady = true;
+          return true;
+        }
+        if (res.status === 429) return false;
+      } catch {
+        /* ניסיון נוסף */
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+    }
+    return false;
+  })().finally(() => {
+    sessionInflight = null;
+  });
+  return sessionInflight;
+}
+
+// קריאת API עם ניסיון חוזר קצר: isolate קר של Cloudflare עלול לדחות את הבקשה
+// הראשונה, וניסיון שני (על isolate חם) מצליח.
+const apiFetch = async (url, init, attempt = 0) => {
+  try {
+    const res = await fetch(url, init);
+    if (res.ok || res.status === 429 || res.status === 404) return res;
+    if (res.status === 403 && attempt < 2) {
+      let payload = null;
+      try {
+        payload = await res.clone().json();
+      } catch {
+        payload = null;
+      }
+      const challenge = payload && (payload.error === 'challenge_required' || payload.error === 'session_required');
+      if (challenge) {
+        const ok = await ensureSession(true);
+        if (ok) return apiFetch(url, init, attempt + 1);
+        return res;
+      }
+      return res;
+    }
+    if (attempt >= 2) return res;
+    throw new Error(`HTTP ${res.status}`);
+  } catch (err) {
+    if (attempt >= 2) throw err;
+    await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
+    return apiFetch(url, init, attempt + 1);
+  }
+};
+
+// מסנני ה-DNA נשלחים לשרת רק כשיש בהם סינון אמיתי (טווח מלא = אין סינון)
+const buildDnaFilterPayload = (filters, schemaList) => {
+  const out = {};
+  schemaList.forEach((axis) => {
+    const range = filters[axis.key];
+    if (!range) return;
+    if (range[0] <= (axis.min ?? 1) && range[1] >= (axis.max ?? 10)) return;
+    out[axis.key] = range;
+  });
+  return out;
+};
 
 // העשרת סרט מהמאגר לשדות התצוגה (כותרות, במאי ווקטור ה-DNA)
 const enrichMovie = (movie) => ({
@@ -81,6 +162,9 @@ const TONE_CATEGORY_HEADING = 'המבט, הטון והחוויה';
 const WHOLE_FILM_NOTE = 'רמה כוללת של הסרט כולו, לא סצנה בודדת.';
 const TRIGGER_FILTERS_NOTE = 'חוסם סרט עם סצנת שיא קיצונית אחת, גם אם הסרט כולו מתון.';
 const SUGGEST_BUTTON_LABEL = 'להצעת שינוי הדירוג';
+// הצעות שינוי דירוג יהפכו לזמינות רק למי שמחובר לאזור האישי. עד שזה עולה,
+// הכפתור מוסתר כדי שלא ייווצרו הצעות אנונימיות (ההצעות הקיימות נשמרות כפי שהן).
+const RATING_SUGGESTIONS_ENABLED = false;
 const WHOLE_FILM_NOTE_KEYS = ['violence_level', 'sexuality_level'];
 
 // כותרת פאנל פירוט ההשוואה (קבוע אחד, קל לשינוי)
@@ -273,6 +357,17 @@ function App() {
   const [corpusTarget, setCorpusTarget] = useState(null);
   const [displayLimit, setDisplayLimit] = useState(40);
   const [loading, setLoading] = useState(true);
+  const [corpusMeta, setCorpusMeta] = useState(null);
+  const [rank, setRank] = useState(null);
+  const [rankLoading, setRankLoading] = useState(false);
+  const [rankMore, setRankMore] = useState(false);
+  const [compareData, setCompareData] = useState(null);
+  const [directorAvg, setDirectorAvg] = useState(null);
+  const rankSeqRef = useRef(0);
+  const rankBodyRef = useRef(null);
+  const compareCacheRef = useRef(new Map());
+  const sentinelRef = useRef(null);
+  const movieIndexRef = useRef(new Map());
   const [numFilters, setNumFilters] = useState({});
   // סינון שפה ושנה: שפות נבחרות מתוך המאגר + טווח שנים (null = כל הטווח שקיים בנתונים)
   const [selectedLanguages, setSelectedLanguages] = useState([]);
@@ -442,21 +537,23 @@ function App() {
 
   const searchContainerRef = useRef(null);
 
+  // הטעינה הראשונה: קטלוג פומבי (בלי ציונים) + מטא-דאטה של המאגר מהשרת
   useEffect(() => {
-    fetch(`/final_classified_db.json?v=${Date.now()}`)
-      .then((res) => res.json())
-      .then((rawData) => {
-        const sch = buildSchema(rawData);
-        const processed = processRawMovies(rawData, sch);
+    const load = async () => {
+      try {
+        const [catalogRes, metaRes] = await Promise.all([
+          apiFetch('/api/catalog'),
+          apiFetch('/api/meta'),
+        ]);
+        const catalog = await catalogRes.json();
+        const meta = await metaRes.json();
+        if (!catalog || !meta || meta.error) throw new Error(meta && meta.error ? meta.error : 'catalog failed');
+        const rawData = Array.isArray(catalog) ? catalog : catalog.films;
+        const sch = buildSchemaFromMeta(meta);
+        const processed = processPublicFilms(rawData, sch);
+        movieIndexRef.current = new Map(processed.map((m) => [m.orig_id, m]));
         setAllMovies(processed);
-
-        // ציוני המקורות (קובץ נפרד, ~300KB) נטענים ברקע אחרי שהמאגר כבר על המסך
-        fetch(`/similarity_sources.json?v=${Date.now()}`)
-          .then((res) => (res.ok ? res.json() : null))
-          .then((payload) => {
-            if (payload) loadSourceScores(payload, processed);
-          })
-          .catch(() => {});
+        setCorpusMeta(meta);
         setSchema(sch);
         setVectorKeys(getVectorKeys(sch));
 
@@ -465,12 +562,13 @@ function App() {
           initialFilters[item.key] = [item.min ?? 1, item.max ?? 10];
         });
         setNumFilters(initialFilters);
-        setLoading(false);
-      })
-      .catch((err) => {
+      } catch (err) {
         console.error('שגיאה בטעינת נתונים:', err);
+      } finally {
         setLoading(false);
-      });
+      }
+    };
+    load();
   }, []);
 
   useEffect(() => {
@@ -483,18 +581,20 @@ function App() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // ממוצע וסטיית תקן לכל ציר — מגיעים מהשרת (/api/meta), לא מחישוב בדפדפן
   const corpusStats = useMemo(() => {
-    if (!allMovies.length || !schema.length) return {};
+    if (!corpusMeta || !schema.length) return {};
     const stats = {};
     schema.forEach((axis) => {
-      const vals = allMovies.map((m) => Number(m.dna?.[axis.key] ?? axis.min ?? 1));
-      const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
-      const variance = vals.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / vals.length;
-      const std = Math.sqrt(variance) || 1;
-      stats[axis.key] = { mean, std };
+      const mean = Number(corpusMeta.means?.[axis.key]);
+      const std = Number(corpusMeta.stds?.[axis.key]);
+      stats[axis.key] = {
+        mean: Number.isFinite(mean) ? mean : 5,
+        std: Number.isFinite(std) && std > 0 ? std : 1,
+      };
     });
     return stats;
-  }, [allMovies, schema]);
+  }, [corpusMeta, schema]);
 
   // הצירים שנכנסים לוקטור הדמיון ולפירוט 12 הצירים (בלי אלימות/מיניות כשהצירים החדשים קיימים)
   const vectorSchema = useMemo(() => schema.filter((a) => vectorKeys.includes(a.key)), [schema, vectorKeys]);
@@ -540,10 +640,7 @@ function App() {
     (contentFilters.maxSexual < 4 ? 1 : 0) +
     SENSITIVITY_OPTIONS.filter((o) => contentFilters[o.key]).length;
   // האם שדות הסף החדשים כבר קיימים במאגר (אחרת תגיות הסינון מושבתות)
-  const hasPeakData = useMemo(
-    () => allMovies.some((m) => m.peak_violence_threshold != null || m.peak_sexuality_threshold != null),
-    [allMovies]
-  );
+  const hasPeakData = !!(corpusMeta && corpusMeta.hasPeak);
 
   // האם קיימים במאגר נתוני trigger_warnings (אחרת תיבות הרגישויות מושבתות)
   const hasTriggerData = useMemo(() => allMovies.some((m) => m.trigger_warnings !== null), [allMovies]);
@@ -648,22 +745,14 @@ function App() {
       }
     }
 
-    const recs = getRecommendations(movie, allMovies, allMovies.length, weights);
-    const matchScores = {};
-    const rawDistances = {};
-
-    recs.forEach((r) => {
-      matchScores[r.movie.id] = r.score;
-      if (typeof r.distance === 'number') {
-        rawDistances[r.movie.id] = r.distance;
-      }
-    });
-
+    // הציונים עצמם לא יורדים לדפדפן: הכרטיס נפתח מיד, והשרת מחזיר את
+    // וקטור הסרט הנבחר ואת עמוד הסרטים הדומים (useEffect שלמטה).
     setSelectedMovie({
-      movie: enrichMovie(movie),
-      match_scores: matchScores,
-      raw_distances: rawDistances,
-      recommendations: recs.slice(0, 8),
+      movie: {
+        ...enrichMovie(movie),
+        dna: {},
+        dnaReady: false,
+      },
     });
 
     setShowFullDnaBreakdown(false);
@@ -703,30 +792,158 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  // ---- חישוב הדמיון בצד השרת ----
+  // השרת מחזיר עמוד אחד של הסרטים הדומים (מזהים וציונים) ואת וקטור הסרט
+  // הנבחר. אין בדפדפן מערך ציונים לכל המאגר, וגם לא וקטורים של סרטים אחרים.
+  const selectedOrigId = selectedMovie && selectedMovie.movie ? selectedMovie.movie.orig_id : null;
+  const RANK_PAGE = 40;
+
+  const dnaPayload = useMemo(() => buildDnaFilterPayload(numFilters, schema), [numFilters, schema]);
+  const needsServerRank = !!selectedOrigId || Object.keys(dnaPayload).length > 0;
+
   useEffect(() => {
-    if (selectedMovie && allMovies.length > 0) {
-      const activeMovieObj = allMovies.find((m) => m.id === selectedMovie.movie.id);
-      if (!activeMovieObj) return;
-
-      const recs = getRecommendations(activeMovieObj, allMovies, allMovies.length, weights);
-      const matchScores = {};
-      const rawDistances = {};
-
-      recs.forEach((r) => {
-        matchScores[r.movie.id] = r.score;
-        if (typeof r.distance === 'number') {
-          rawDistances[r.movie.id] = r.distance;
-        }
-      });
-
-      setSelectedMovie((prev) => ({
-        ...prev,
-        match_scores: matchScores,
-        raw_distances: rawDistances,
-        recommendations: recs.slice(0, 8),
-      }));
+    if (!corpusMeta || !allMovies.length) return undefined;
+    if (!needsServerRank) {
+      setRank(null);
+      return undefined;
     }
-  }, [weights, allMovies]);
+    let cancelled = false;
+    const delay = selectedOrigId ? 120 : 40;
+
+    const timer = setTimeout(async () => {
+      const seq = ++rankSeqRef.current;
+      setRankLoading(true);
+      const body = {
+        v: corpusMeta.v,
+        film: selectedOrigId,
+        weights,
+        dna: dnaPayload,
+        content: {
+          maxViolence: contentFilters.maxViolence,
+          maxSexual: contentFilters.maxSexual,
+        },
+        offset: 0,
+        limit: RANK_PAGE,
+      };
+      rankBodyRef.current = body;
+      try {
+        const res = await apiFetch('/api/rank', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (cancelled || seq !== rankSeqRef.current) return;
+        if (!res.ok || !data || data.error) throw new Error((data && data.error) || 'rank failed');
+
+        const items = (data.items || []).map(([id, sim]) => ({ id, sim }));
+        setRank({ version: data.v, total: data.total, items, done: !!data.done });
+
+        if (data.target && data.target.dna) {
+          const targetDna = data.target.dna;
+          const targetId = data.target.id;
+          setSelectedMovie((prev) => {
+            if (!prev || !prev.movie || prev.movie.orig_id !== targetId) return prev;
+            return {
+              ...prev,
+              movie: { ...prev.movie, ...targetDna, dna: targetDna, dnaReady: true },
+            };
+          });
+        }
+      } catch (err) {
+        console.error('שגיאה בחישוב הדמיון:', err);
+        if (!cancelled) setRank((prev) => prev || { items: [], total: 0, done: true, version: null });
+      } finally {
+        if (!cancelled && seq === rankSeqRef.current) setRankLoading(false);
+      }
+    }, delay);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [corpusMeta, selectedOrigId, weights, dnaPayload, contentFilters, allMovies, needsServerRank]);
+
+  // העמוד הבא של הרשימה: נטען בגלילה (IntersectionObserver) או בלחיצה.
+  const loadMoreRank = useCallback(async () => {
+    const body = rankBodyRef.current;
+    if (!body || !rank || rank.done || rankLoading || rankMore) return;
+    setRankMore(true);
+    try {
+      const seq = rankSeqRef.current;
+      const res = await apiFetch('/api/rank', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...body, offset: rank.items.length, limit: RANK_PAGE }),
+      });
+      const data = await res.json();
+      if (seq !== rankSeqRef.current || !res.ok || !data || data.error) return;
+      const items = (data.items || []).map(([id, sim]) => ({ id, sim }));
+      setRank((prev) =>
+        prev
+          ? { ...prev, total: data.total, done: !!data.done, items: [...prev.items, ...items] }
+          : prev
+      );
+    } catch {
+      /* ניסיון הבא יקרה בגלילה הבאה */
+    } finally {
+      setRankMore(false);
+    }
+  }, [rank, rankLoading, rankMore]);
+
+  // שורה אחת של מצב רוח: עמוד של מזהים וציוני דמיון מהשרת
+  const fetchMoodRow = useCallback(async (preset, offset, limit) => {
+    try {
+      const res = await apiFetch('/api/mood', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ preset, offset, limit }),
+      });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
+  }, []);
+
+  // גלילה: כשהקצה של הרשימה מתקרב למסך מבקשים את העמוד הבא מהשרת
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !rank || rank.done) return undefined;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) loadMoreRank();
+      },
+      { rootMargin: '600px' }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [rank, loadMoreRank]);
+
+  // סשן ה-API נפתח ברקע מיד בטעינה, כדי שהבקשה הראשונה לציונים כבר תוכל לעבור
+  useEffect(() => {
+    ensureSession();
+  }, []);
+
+  // ממוצע הצירים של הבמאי מגיע מהשרת (מצרפית, לא ציונים פר סרט)
+  useEffect(() => {
+    if (!selectedDirector || !corpusMeta) {
+      setDirectorAvg(null);
+      return undefined;
+    }
+    let cancelled = false;
+    apiFetch(`/api/director?name=${encodeURIComponent(selectedDirector)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled) setDirectorAvg(data && data.avg ? data : null);
+      })
+      .catch(() => {
+        if (!cancelled) setDirectorAvg(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDirector, corpusMeta]);
 
   const searchDropdownData = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -822,11 +1039,8 @@ function App() {
     const directorH = dMovies[0].director_h || selectedDirector;
     const directorE = dMovies[0].director_e || '';
 
-    const avgDna = {};
-    schema.forEach((axis) => {
-      const sum = dMovies.reduce((acc, m) => acc + Number(m.dna?.[axis.key] ?? axis.min ?? 1), 0);
-      avgDna[axis.key] = Number((sum / dMovies.length).toFixed(1));
-    });
+    const avgDna = (directorAvg && directorAvg.avg) || {};
+    if (!Object.keys(avgDna).length) return null;
 
     const pillars = CATEGORIES_CONFIG.map((cat) => {
       let totalNormalized = 0;
@@ -900,8 +1114,19 @@ function App() {
       lbUrl,
       imdbUrl,
     };
-    }, [selectedDirector, allMovies, schema, schemaMap, corpusStats]);
+    }, [selectedDirector, allMovies, schema, schemaMap, corpusStats, directorAvg]);
 
+
+  // ציוני הדמיון שהגיעו מהשרת לעמוד הנוכחי (מזהה → אחוז)
+  const rankSims = useMemo(() => {
+    const map = new Map();
+    if (rank && rank.items) {
+      rank.items.forEach((item) => {
+        if (Number.isFinite(item.sim)) map.set(item.id, item.sim);
+      });
+    }
+    return map;
+  }, [rank]);
 
   const filteredAndSortedMovies = useMemo(() => {
     let result = [...allMovies];
@@ -923,16 +1148,12 @@ function App() {
       return !Number.isFinite(y) || y <= 0 || (y >= yearFrom && y <= yearTo);
     });
 
-    schema.forEach((item) => {
-      const range = numFilters[item.key];
-      if (range) {
-        const [min, max] = range;
-        result = result.filter((m) => {
-          const val = m.dna?.[item.key] ?? item.min ?? 1;
-          return val >= min && val <= max;
-        });
-      }
-    });
+    // הרשימה שמגיעה מהשרת (עמוד אחרי עמוד) קובעת גם מי עובר את מסנני ה-DNA
+    // וגם את הסדר. כאן מיושרים אליה המזהים ומוחלים עליהם סינון השפה/שנה/במאי.
+    if (rank && rank.items && rank.items.length) {
+      const byId = new Map(result.map((m) => [m.orig_id, m]));
+      result = rank.items.map((item) => byId.get(item.id)).filter(Boolean);
+    }
 
     // שלב A (שער קשיח, לפני הצגת הדמיון): סרט שחורג מהמקסימום שנבחר, או מכיל אזהרה שנבחרה, מוסר מהרשימה.
     // סרט בלי נתון (null / אין trigger_warnings) לא מוסר.
@@ -947,8 +1168,7 @@ function App() {
 
     if (selectedMovie) {
       const activeId = selectedMovie.movie.id;
-      const scores = selectedMovie.match_scores || {};
-      const distances = selectedMovie.raw_distances || {};
+      const scores = rankSims;
 
       result = result
         .filter((m) => m.id !== activeId)
@@ -957,18 +1177,14 @@ function App() {
             m.director_h &&
             m.director_h !== 'לא ידוע' &&
             m.director_h === selectedMovie.movie.display_dir;
-          const dist =
-            distances[m.id] !== undefined
-              ? distances[m.id]
-              : computeVectorDistance(selectedMovie.movie, m);
 
           return {
             ...m,
             display_h: m.h_title,
             display_e: m.e_title,
             display_dir: m.director_h,
-            matchScore: scores[m.id] || 0,
-            vectorDistance: dist,
+            matchScore: scores.get(m.orig_id) || 0,
+            vectorDistance: null,
             directorBonus: sameDirector ? 6 : 0,
           };
         });
@@ -984,72 +1200,125 @@ function App() {
     }
 
     return result;
-  }, [allMovies, schema, numFilters, contentFilters, selectedMovie, selectedDirector, weights, corpusStats, selectedLanguages, yearFrom, yearTo]);
+  }, [allMovies, schema, rank, rankSims, contentFilters, selectedMovie, selectedDirector, selectedLanguages, yearFrom, yearTo]);
 
-  const visibleMovies = filteredAndSortedMovies.slice(0, displayLimit);
+  const visibleMovies = filteredAndSortedMovies;
+  // סך הסרטים ברשימה: מהשרת כשיש דירוג, אחרת מהקטלוג המקומי
+  const listTotal = rank ? rank.total : filteredAndSortedMovies.length;
+
+  // סינון מקומי (שפה/שנה/במאי) יכול לרוקן עמוד שלם — ממשיכים לבקש עד שיש מה להציג
+  useEffect(() => {
+    if (!rank || rank.done || rankLoading || rankMore) return;
+    if (filteredAndSortedMovies.length < 12 && rank.items.length < rank.total) loadMoreRank();
+  }, [filteredAndSortedMovies.length, rank, rankLoading, rankMore, loadMoreRank]);
+
+  // הסרט שאליו משווים (ריחוף בדסקטופ / סרט קודם / הדומה ביותר).
+  // הווקטור שלו נשלף מהשרת לפי דרישה, ולכן ההשוואה מוצגת כשהציונים כבר כאן.
+  const compareTargetId = useMemo(() => {
+    if (!selectedMovie) return null;
+    if (isDesktop && hoveredMovieId !== null) {
+      const hovered = allMovies.find((m) => m.id === hoveredMovieId);
+      if (hovered && hovered.id !== selectedMovie.movie.id) return hovered.id;
+    }
+    if (pinnedComparisonMovie && pinnedComparisonMovie.id !== selectedMovie.movie.id) {
+      return pinnedComparisonMovie.id;
+    }
+    if (filteredAndSortedMovies.length > 0) return filteredAndSortedMovies[0].id;
+    return null;
+  }, [selectedMovie, filteredAndSortedMovies, hoveredMovieId, isDesktop, pinnedComparisonMovie, allMovies]);
+
+  // ההשוואה מגיעה מהשרת לפי דרישה: בקשה קטנה שמחזירה רק את הפערים בכל ציר
+  // ואת ציון הדמיון, בלי וקטורים של סרטים אחרים. נשמרת בזיכרון לסשן.
+  useEffect(() => {
+    if (!selectedMovie || compareTargetId == null) {
+      setCompareData(null);
+      return undefined;
+    }
+    const a = selectedMovie.movie.orig_id;
+    const target = allMovies.find((m) => m.id === compareTargetId);
+    const b = target && target.orig_id;
+    if (!a || !b || a === b) {
+      setCompareData(null);
+      return undefined;
+    }
+    const key = `${a}|${b}`;
+    const cached = compareCacheRef.current.get(key);
+    if (cached) {
+      setCompareData(cached);
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await apiFetch(
+          `/api/compare?film=${encodeURIComponent(a)}&with=${encodeURIComponent(b)}`
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled || !data || data.error) return;
+        compareCacheRef.current.set(key, data);
+        setCompareData(data);
+      } catch {
+        /* אין השוואה */
+      }
+    }, 120);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [selectedMovie, compareTargetId, allMovies]);
 
   const comparisonMovie = useMemo(() => {
     if (!selectedMovie) return null;
 
+    const pick = (movie, source) => {
+      if (!movie) return null;
+      return {
+        ...movie,
+        display_h: movie.h_title,
+        display_e: movie.e_title,
+        display_dir: movie.director_h,
+        comparisonSource: source,
+      };
+    };
+
+    let base = null;
     if (isDesktop && hoveredMovieId !== null) {
       const hovered = allMovies.find((m) => m.id === hoveredMovieId);
-      if (hovered && hovered.id !== selectedMovie.movie.id) {
-        const score = selectedMovie.match_scores?.[hovered.id] || 0;
-        const dist =
-          selectedMovie.raw_distances?.[hovered.id] ??
-          computeVectorDistance(selectedMovie.movie, hovered);
-        const sameDir =
-          hovered.director_h &&
-          hovered.director_h !== 'לא ידוע' &&
-          hovered.director_h === selectedMovie.movie.display_dir;
-
-        return {
-          ...hovered,
-          display_h: hovered.h_title,
-          display_e: hovered.e_title,
-          display_dir: hovered.director_h,
-          matchScore: score,
-          vectorDistance: dist,
-          directorBonus: sameDir ? 6 : 0,
-          comparisonSource: 'hover',
-        };
-      }
+      if (hovered && hovered.id !== selectedMovie.movie.id) base = pick(hovered, 'hover');
     }
-
-    if (pinnedComparisonMovie && pinnedComparisonMovie.id !== selectedMovie.movie.id) {
-      const origInAll = allMovies.find((m) => m.id === pinnedComparisonMovie.id);
-      if (origInAll) {
-        const score = selectedMovie.match_scores?.[origInAll.id] || 0;
-        const dist =
-          selectedMovie.raw_distances?.[origInAll.id] ??
-          computeVectorDistance(selectedMovie.movie, origInAll);
-        const sameDir =
-          origInAll.director_h &&
-          origInAll.director_h !== 'לא ידוע' &&
-          origInAll.director_h === selectedMovie.movie.display_dir;
-
-        return {
-          ...origInAll,
-          display_h: origInAll.h_title,
-          display_e: origInAll.e_title,
-          display_dir: origInAll.director_h,
-          matchScore: score,
-          vectorDistance: dist,
-          directorBonus: sameDir ? 6 : 0,
-          comparisonSource: 'origin',
-        };
-      }
+    if (!base && pinnedComparisonMovie && pinnedComparisonMovie.id !== selectedMovie.movie.id) {
+      base = pick(allMovies.find((m) => m.id === pinnedComparisonMovie.id), 'origin');
     }
-
-    if (filteredAndSortedMovies.length > 0) {
-      return {
-        ...filteredAndSortedMovies[0],
-        comparisonSource: 'top_match',
-      };
+    if (!base && filteredAndSortedMovies.length > 0) {
+      const top =
+        allMovies.find((m) => m.id === filteredAndSortedMovies[0].id) || filteredAndSortedMovies[0];
+      base = pick(top, 'top_match');
     }
+    if (!base) return null;
 
-    return null;
-  }, [selectedMovie, filteredAndSortedMovies, hoveredMovieId, isDesktop, pinnedComparisonMovie, allMovies]);
+    const samePair = compareData && base.orig_id && compareData.with === base.orig_id;
+    const deltas = samePair && compareData.axes ? compareData.axes : null;
+
+    return {
+      ...base,
+      deltaAxes: deltas,
+      matchScore: samePair && Number.isFinite(compareData.sim)
+        ? compareData.sim
+        : rankSims.get(base.orig_id) || 0,
+      vectorDistance: samePair ? compareData.distance : null,
+      directorBonus: samePair ? compareData.bonus : 0,
+    };
+  }, [
+    selectedMovie,
+    filteredAndSortedMovies,
+    hoveredMovieId,
+    isDesktop,
+    pinnedComparisonMovie,
+    allMovies,
+    compareData,
+    rankSims,
+  ]);
 
   const matchAnalysisData = useMemo(() => {
     if (!selectedMovie || !comparisonMovie || !vectorSchema.length) return null;
@@ -1057,17 +1326,16 @@ function App() {
     let zeroCount = 0;
     let closeCount = 0;
     let diffCount = 0;
+    const deltas = comparisonMovie.deltaAxes;
 
     const allAxes = vectorSchema.map((axis) => {
       const valSelected = Number(selectedMovie.movie[axis.key] ?? axis.min ?? 1);
-      const valTarget = Number(
-        comparisonMovie.dna?.[axis.key] ?? comparisonMovie[axis.key] ?? axis.min ?? 1
-      );
-      // מסלול: מסרט ההשוואה (הקודם) אל הסרט שנבחר (החדש)
-      const rawDelta = valSelected - valTarget;
+      // הפער מגיע מהשרת (סרט נבחר פחות סרט השוואה); הערך של סרט ההשוואה
+      // נגזר ממנו לתצוגה, ואין כאן וקטור מלא של סרט אחר.
+      const rawDelta = deltas && Number.isFinite(deltas[axis.key]) ? deltas[axis.key] : 0;
       const absDelta = Math.abs(rawDelta);
+      const valTarget = Math.round((valSelected - rawDelta) * 10) / 10;
 
-      // הציונים שבריים: סופרים לפי פער מעוגל, אחרת כמעט הכול נופל ל-DIFFERENT
       const bucket = Math.round(absDelta);
       if (bucket === 0) zeroCount += 1;
       else if (bucket === 1) closeCount += 1;
@@ -1092,6 +1360,7 @@ function App() {
       zeroCount,
       closeCount,
       diffCount,
+      ready: !!deltas,
     };
   }, [selectedMovie, comparisonMovie, vectorSchema]);
 
@@ -2384,7 +2653,12 @@ function App() {
                 </button>
 
                 {/* פירוט מלא של 12 הצירים בתצורה תואמת לסרגל הצד */}
-                  <div className={`${isAxesOpen ? 'block' : 'hidden'} ${showFullDnaBreakdown ? 'lg:block' : 'lg:hidden'} lg:mt-8 pt-6 border-t border-[#DCD7CE] space-y-8`}>
+                  <div className={`${isAxesOpen ? 'block' : 'hidden'} ${showFullDnaBreakdown ? 'lg:block' : 'lg:hidden'} lg:mt-8 pt-6 border-t border-[#DCD7CE] space-y-8 ${selectedMovie.movie.dnaReady ? '' : 'opacity-30'}`}>
+                    {!selectedMovie.movie.dnaReady && (
+                      <div className="font-mono-tech text-[10px] tracking-[0.2em] text-[#858A81] uppercase animate-pulse">
+                        LOADING DNA PROFILE
+                      </div>
+                    )}
                     {SIDEBAR_CATEGORIES.map((cat) => {
                       const catItems = cat.keys.filter((k) => vectorKeys.includes(k)).map((k) => schemaMap[k]).filter(Boolean);
                       if (catItems.length === 0) return null;
@@ -2453,15 +2727,17 @@ function App() {
                       </div>
                     )}
 
-                    <div dir="rtl">
-                      <button
-                        type="button"
-                        onClick={() => setIsSuggestOpen(true)}
-                        className="text-[11px] underline underline-offset-2 text-[#52574F] hover:text-[#141614] cursor-pointer"
-                      >
-                        {SUGGEST_BUTTON_LABEL}
-                      </button>
-                    </div>
+                    {RATING_SUGGESTIONS_ENABLED && (
+                      <div dir="rtl">
+                        <button
+                          type="button"
+                          onClick={() => setIsSuggestOpen(true)}
+                          className="text-[11px] underline underline-offset-2 text-[#52574F] hover:text-[#141614] cursor-pointer"
+                        >
+                          {SUGGEST_BUTTON_LABEL}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2501,14 +2777,37 @@ function App() {
             </div>
             )}
 
+            {/* שורות מצב רוח — סקשן בית מעל הקטלוג */}
+            {!selectedMovie && !selectedDirector && currentPage === 'home' && !hasActiveFilters && allMovies.length > 0 && (
+              <div className="pb-4 mb-16">
+                <MoodRows
+                  movieById={movieIndexRef.current}
+                  fetchRow={fetchMoodRow}
+                  getImageUrl={getImageUrl}
+                  onImgError={handleImgError}
+                  onSelect={handleMovieSelect}
+                />
+              </div>
+            )}
+
             {/* MOVIE GRID */}
             <div className="space-y-6">
+              {!selectedMovie && !selectedDirector && (
+                <h2 className="text-base md:text-[20px] font-bold tracking-tight text-[#141614]">
+                  כל הסרטים
+                </h2>
+              )}
               <div className="flex items-baseline justify-between pb-3 border-b border-[#DCD7CE]" dir="ltr">
                 <span className="font-mono-tech text-[10px] tracking-widest text-[#858A81] uppercase">
                   {selectedMovie ? 'SIMILAR FILMS' : selectedDirector ? 'DIRECTOR CATALOG' : 'CATALOG'}
                 </span>
-                <span className="font-mono-tech text-[10px] tracking-wider text-[#52574F]">
-                  {selectedMovie && !isDesktop ? SIMILAR_HEADER_HINT : `${filteredAndSortedMovies.length} ENTRIES`}
+                <span className="font-mono-tech text-[10px] tracking-wider text-[#52574F] flex items-center gap-2">
+                  {rankLoading && (
+                    <span className="text-[#858A81] animate-pulse uppercase" data-testid="rank-loading">
+                      UPDATING
+                    </span>
+                  )}
+                  {selectedMovie && !isDesktop ? SIMILAR_HEADER_HINT : `${listTotal} ENTRIES`}
                 </span>
               </div>
 
@@ -2533,119 +2832,41 @@ function App() {
                       const isCompared = selectedMovie && comparisonMovie?.id === movie.id;
 
                       return (
-                        <div
+                        <FilmCard
                           key={movie.id}
-                          onClick={() => handleMovieSelect(movie.id)}
+                          movie={movie}
+                          indexLabel={indexStr}
+                          isCompared={isCompared}
+                          showCompare={!!selectedMovie}
+                          matchScore={selectedMovie ? movie.matchScore : null}
+                          onSelect={() => handleMovieSelect(movie.id)}
                           onMouseEnter={isDesktop ? () => setHoveredMovieId(movie.id) : undefined}
                           onMouseLeave={isDesktop ? () => setHoveredMovieId(null) : undefined}
-                          className="group cursor-pointer flex flex-col"
-                        >
-                          <div
-                            className={`relative aspect-[2/3] w-full border overflow-hidden bg-[#EFECE4] transition-colors ${
-                              isCompared
-                                ? 'border-[#141614]'
-                                : 'border-[#DCD7CE] group-hover:border-[#141614]'
-                            }`}
-                          >
-                            <img
-                              src={getImageUrl(movie.local_poster)}
-                              alt={movie.display_h}
-                              className="w-full h-full object-cover"
-                              loading="lazy"
-                              onError={handleImgError}
-                            />
-
-
-                            {selectedMovie && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setPinnedComparisonMovie(movie);
-                                }}
-                                className="hidden lg:block absolute bottom-2 left-2 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity font-mono-tech text-[9px] tracking-wider bg-[#141614] text-[#F7F5F0] px-2 py-1 cursor-pointer"
-                              >
-                                COMPARE →
-                              </button>
-                            )}
-
-                          </div>
-
-                          <div className="pt-2.5 space-y-1">
-                            <div className="flex items-baseline justify-between font-mono-tech text-[10px] text-[#858A81]" dir="ltr">
-                              <span>{indexStr}</span>
-                              {(movie.oscar_wins ?? 0) > 0 && (
-                                <span className="text-[#C5A059] font-medium tracking-wider">
-                                  ★ OSCAR ×{movie.oscar_wins}
-                                </span>
-                              )}
-                            </div>
-
-                            <h4
-                              className="text-sm font-semibold text-[#141614] truncate leading-tight group-hover:underline"
-                              title={movie.display_h}
-                            >
-                              {movie.display_h}
-                            </h4>
-
-                            {movie.display_e && (
-                              <div
-                                className="movie-title-en font-mono-tech text-[11px] text-[#52574F] uppercase truncate"
-                                dir="ltr"
-                              >
-                                {movie.display_e}
-                              </div>
-                            )}
-
-                            <div className="flex items-baseline justify-between text-[11px] text-[#858A81] pt-0.5">
-                              <span className="truncate">{movie.display_dir}</span>
-                            </div>
-
-                            <div className="font-mono-tech text-[10px] text-[#52574F] pt-0.5">
-                              {movie.year}
-                              {movie.languages && movie.languages.length > 0 && (
-                                <>
-                                  <span className="text-[#B2ACA0]"> · </span>
-                                  {heLanguage(movie.languages[0])}
-                                </>
-                              )}
-                            </div>
-
-                            {movie.countries && movie.countries.length > 0 && (
-                              <div className="text-[11px] text-[#52574F] leading-relaxed">
-                                {[...new Set(movie.countries.map(heCountry))].join(' · ')}
-                              </div>
-                            )}
-
-                            {selectedMovie && movie.matchScore > 0 && (
-                              <div className="pt-1.5 border-t border-[#DCD7CE]/60 flex items-baseline justify-between" dir="ltr">
-                                <span className="font-mono-tech text-sm font-bold text-[#141614]">
-                                  {movie.matchScore}%
-                                </span>
-                                <span className="font-mono-tech text-[9px] tracking-widest text-[#858A81]">
-                                  SIMILARITY
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        </div>
+                          onCompare={() => setPinnedComparisonMovie(movie)}
+                          getImageUrl={getImageUrl}
+                          onImgError={handleImgError}
+                        />
                       );
                     })}
                   </div>
 
                   <div className="pt-12 border-t border-[#DCD7CE] text-center space-y-2">
                     <div className="font-mono-tech text-[10px] tracking-widest text-[#858A81] uppercase">
-                      1–{visibleMovies.length} OF {filteredAndSortedMovies.length}
+                      {visibleMovies.length} OF {listTotal}
                     </div>
 
-                    {displayLimit < filteredAndSortedMovies.length ? (
-                      <button
-                        type="button"
-                        onClick={() => setDisplayLimit((prev) => prev + 40)}
-                        className="font-mono-tech text-xs tracking-wider text-[#141614] hover:text-[#52574F] underline cursor-pointer uppercase"
-                      >
-                        LOAD MORE FILMS  <span className="normal-case">{TOGGLE_CLOSED}</span>
-                      </button>
+                    {rank && !rank.done ? (
+                      <>
+                        <div ref={sentinelRef} className="h-1" aria-hidden="true" />
+                        <button
+                          type="button"
+                          onClick={loadMoreRank}
+                          className="font-mono-tech text-xs tracking-wider text-[#141614] hover:text-[#52574F] underline cursor-pointer uppercase"
+                        >
+                          {rankMore ? 'LOADING' : 'LOAD MORE FILMS'}{' '}
+                          <span className="normal-case">{TOGGLE_CLOSED}</span>
+                        </button>
+                      </>
                     ) : (
                       <div className="font-mono-tech text-[10px] tracking-widest text-[#858A81] uppercase">
                         END OF CATALOG
