@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Settings, X, SlidersHorizontal, ArrowRight, ArrowLeft, User } from 'lucide-react';
+import { Settings, X, SlidersHorizontal, ArrowRight, ArrowLeft, ArrowUp, User } from 'lucide-react';
 import Slider from 'rc-slider';
 import 'rc-slider/assets/index.css';
 import { processPublicFilms, buildSchemaFromMeta, getVectorKeys, DEFAULT_WEIGHTS, resolveAssetUrl } from './engine';
@@ -112,6 +112,13 @@ const YEAR_ITEM_H = 26.4;
 function YearWheel({ years, value, onChange }) {
   const ref = useRef(null);
   const timer = useRef(null);
+
+  useEffect(() => {
+    const onScroll = () => setShowBackToTop(window.scrollY > 700);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     const el = ref.current;
@@ -375,6 +382,8 @@ function App() {
   const [showAllLanguages, setShowAllLanguages] = useState(false);
   // חיפוש בתוך הכרטיסייה: מסנן את צ'יפי השפה והעשורים בלי לשנות את הסינון עצמו
   const [langYearQuery, setLangYearQuery] = useState('');
+  // כפתור "חזרה למעלה": מופיע אחרי גלילה של מסך אחד
+  const [showBackToTop, setShowBackToTop] = useState(false);
   // שפה ושנה יושבות בכרטיסייה סגורה שאפשר להרחיב (ברירת מחדל: סגור)
   const [isLangYearOpen, setIsLangYearOpen] = useState(false);
 
@@ -1416,7 +1425,15 @@ function App() {
     });
   }, [selectedMovie, schema, schemaMap]);
 
-  const PLACEHOLDER_IMG = 'https://via.placeholder.com/300x450/EFECE4/858A81?text=NO+IMAGE';
+  // פלייסהולדר מקומי (data URI) — שירות חיצוני כמו via.placeholder.com נופל ומשאיר אייקון תמונה שבורה
+  const PLACEHOLDER_IMG =
+    'data:image/svg+xml;charset=utf-8,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="450" viewBox="0 0 300 450">' +
+        '<rect width="300" height="450" fill="#EFECE4"/>' +
+        '<text x="150" y="225" font-family="monospace" font-size="15" letter-spacing="2" fill="#858A81" text-anchor="middle">NO IMAGE</text>' +
+        '</svg>'
+    );
 
   const getImageUrl = (localPath) => {
     const resolved = resolveAssetUrl(localPath);
@@ -1432,7 +1449,7 @@ function App() {
 
   const handleImgError = (e) => {
     const img = e.currentTarget;
-    if (img.src === PLACEHOLDER_IMG) return;
+    if (img.dataset.placeholder === '1') return;
     const baseSrc = img.src.replace(/([?&])imgretry=\d+&?/, '$1').replace(/[?&]$/, '');
     if (img.dataset.retryBase !== baseSrc) {
       img.dataset.retryBase = baseSrc;
@@ -1440,6 +1457,7 @@ function App() {
     }
     const attempt = Number(img.dataset.retryCount || '0');
     if (attempt >= IMG_RETRY_DELAYS_MS.length) {
+      img.dataset.placeholder = '1';
       img.src = PLACEHOLDER_IMG;
       return;
     }
@@ -1972,9 +1990,9 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F5F0] text-[#141614]">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden lg:flex lg:flex-col bg-[#F7F5F0] text-[#141614]">
       {/* HEADER */}
-      <header className="min-h-[72px] py-4 md:py-0 border-b border-[#DCD7CE] px-6 md:px-10 flex flex-wrap md:flex-nowrap items-center justify-between gap-4 md:gap-6">
+      <header className="sticky top-0 z-40 bg-[#F7F5F0] min-h-[72px] py-4 md:py-0 border-b border-[#DCD7CE] px-6 md:px-10 flex flex-wrap md:flex-nowrap items-center justify-between gap-4 md:gap-6">
         <div className="flex items-baseline gap-3">
           <button
             type="button"
@@ -2233,15 +2251,15 @@ function App() {
       ) : (
       <>
       {/* MAIN GRID */}
-      <main className="px-6 md:px-10 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <main className="px-6 md:px-10 py-8 lg:flex-1 lg:min-h-0 lg:overflow-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start lg:h-full lg:items-stretch">
           {/* COLUMN 1: SIDEBAR */}
-          <aside className="hidden lg:block lg:col-span-3 lg:pl-6 lg:border-l lg:border-[#DCD7CE]">
+          <aside className="hidden lg:block lg:col-span-3 lg:pl-6 lg:border-l lg:border-[#DCD7CE] lg:h-full lg:overflow-y-auto">
             {renderSidebarContent()}
           </aside>
 
           {/* COLUMN 2: MAIN CONTENT */}
-          <section className="lg:col-span-6 space-y-10">
+          <section className="lg:col-span-6 space-y-10 lg:h-full lg:overflow-y-auto lg:pr-2">
             {/* DIRECTOR SPECIMEN */}
             {selectedDirector && directorStats && (
               <div className="pb-10 border-b border-[#DCD7CE] space-y-8">
@@ -2919,7 +2937,7 @@ function App() {
           </section>
 
           {/* COLUMN 3: MATCH ANALYSIS (האדום היחיד במערכת נמצא כאן) */}
-          <aside className={`${selectedMovie ? 'hidden lg:block ' : ''}lg:col-span-3 lg:pr-6 lg:border-r lg:border-[#DCD7CE] space-y-8`}>
+          <aside className={`${selectedMovie ? 'hidden lg:block ' : ''}lg:col-span-3 lg:pr-6 lg:border-r lg:border-[#DCD7CE] space-y-8 lg:h-full lg:overflow-y-auto`}>
             <div className="pb-4 border-b border-[#DCD7CE]">
               <h2 className="font-mono-tech text-xs font-semibold tracking-[0.14em] text-[#141614] uppercase">
                 MATCH ANALYSIS
@@ -3023,6 +3041,18 @@ function App() {
         setWeights={setWeights}
         onReset={() => setWeights(DEFAULT_WEIGHTS)}
       />
+
+      {showBackToTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="חזרה למעלה"
+          className="fixed bottom-6 left-6 z-40 flex items-center gap-1.5 border border-[#DCD7CE] bg-[#F7F5F0] px-3 py-2 font-mono-tech text-[10px] tracking-wider text-[#52574F] hover:border-[#141614] hover:text-[#141614] cursor-pointer"
+        >
+          <ArrowUp className="w-3 h-3" />
+          <span>TOP</span>
+        </button>
+      )}
 
       {/* הודעת Turnstile — Cloudflare דורשת ליידע את המשתמשים בשימוש בו */}
       <footer
