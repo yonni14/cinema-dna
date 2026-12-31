@@ -8,7 +8,7 @@
 // ומבקש את העמוד הבא כשהגולילה מגיעה לקצה השורה.
 
 import { getCorpus, getModern } from "../../lib/corpus.js";
-import { MOOD_PRESETS, ROW_CHUNK, ROW_INITIAL, buildRow } from "../../lib/moods.js";
+import { MOOD_PRESETS, ROW_CHUNK, ROW_INITIAL, ROW_LIMIT, buildRow } from "../../lib/moods.js";
 import { checkRateLimit, tooMany } from "../../lib/ratelimit.js";
 import { jsonResponse as json, requireSession } from "../../lib/session.js";
 
@@ -42,7 +42,9 @@ export async function onRequestPost({ request, env }) {
   const offset = Math.max(0, Math.min(total, Number(body.offset) || 0));
   const pageSize = Math.min(MAX_PAGE, Math.max(1, Number(body.limit) || ROW_INITIAL));
 
-  const items = row.slice(offset, offset + pageSize).map(({ i, sim }) => [
+  // total = כל החברים בשורה (אחרי דדופ); מוצגים עד ROW_LIMIT הסרטים הקרובים ביותר.
+  const shownEnd = Math.min(offset + pageSize, ROW_LIMIT);
+  const items = row.slice(offset, shownEnd).map(({ i, sim }) => [
     entry.runtime.ids[i],
     sim,
   ]);
@@ -55,7 +57,7 @@ export async function onRequestPost({ request, env }) {
     offset,
     limit: pageSize,
     chunk: ROW_CHUNK,
-    done: offset + items.length >= total,
+    done: offset + items.length >= Math.min(total, ROW_LIMIT),
     items,
   });
 }

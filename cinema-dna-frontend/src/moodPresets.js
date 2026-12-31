@@ -17,5 +17,5 @@ export const MOOD_ROW_NAMES = [
 ];
 
 // כמה סרטים בעמוד הראשון של שורה, וכמה בכל טעינה נוספת בגלילה.
-export const ROW_INITIAL = 24;
-export const ROW_CHUNK = 24;
+export const ROW_INITIAL = 40;
+export const ROW_CHUNK = 40;
