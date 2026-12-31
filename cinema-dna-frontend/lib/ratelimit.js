@@ -41,19 +41,23 @@ export async function checkRateLimit(env, request) {
   if (env.DB) {
     try {
       const expires = Math.floor(Date.now() / 1000) + 180;
-      const row = await env.DB.prepare(
+      const res = await env.DB.prepare(
         "INSERT INTO rate_limit (bucket, count, expires_at) VALUES (?1, 1, ?2) " +
           "ON CONFLICT(bucket) DO UPDATE SET count = count + 1 RETURNING count"
       )
         .bind(bucket, expires)
-        .first();
-      const count = row && row.count ? Number(row.count) : 1;
-      return {
-        allowed: count <= limit,
-        remaining: Math.max(0, limit - count),
-        limit,
-        retryAfter: 60,
-      };
+        .all();
+      const row = res && res.results && res.results[0];
+      const count = row && Number(row.count) ? Number(row.count) : 0;
+      // אם D1 לא החזיר את המונה — לא מאשרים בלי בקרה, נופלים למונה המקומי
+      if (count > 0) {
+        return {
+          allowed: count <= limit,
+          remaining: Math.max(0, limit - count),
+          limit,
+          retryAfter: 60,
+        };
+      }
     } catch {
       // D1 לא זמין — ממשיכים למונה המקומי
     }
