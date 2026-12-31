@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MOOD_ROW_NAMES, ROW_CHUNK, ROW_INITIAL } from '../moodPresets';
+import { heCountry, heLanguage } from '../locale';
 
 const titleOf = (movie) => movie.display_h || movie.h_title || '';
 const englishOf = (movie) => movie.display_e || movie.e_title || '';
@@ -49,6 +50,28 @@ function MoodRail({ movies, getImageUrl, onImgError, onSelect }) {
               dir="ltr"
             >
               {englishOf(movie)}
+            </div>
+          )}
+
+          {movie.display_dir && (
+            <div className="text-[10.5px] text-[#858A81] truncate pt-0.5" title={movie.display_dir}>
+              {movie.display_dir}
+            </div>
+          )}
+
+          <div className="font-mono-tech text-[9.5px] text-[#52574F] pt-0.5">
+            {movie.year}
+            {movie.languages && movie.languages.length > 0 && (
+              <>
+                <span className="text-[#B2ACA0]"> · </span>
+                {heLanguage(movie.languages[0])}
+              </>
+            )}
+          </div>
+
+          {movie.countries && movie.countries.length > 0 && (
+            <div className="text-[10px] text-[#52574F] leading-snug truncate">
+              {[...new Set(movie.countries.map(heCountry))].join(' · ')}
             </div>
           )}
         </article>
