@@ -37,13 +37,33 @@ export async function onRequestPost({ request, env }) {
   if (!entry) return json({ error: "corpus_unavailable" }, 503);
   const modern = await getModern(env);
 
-  const row = buildRow(entry.runtime, modern, preset);
+  // מטמון שורה שלמה ב-KV לפי גרסת המאגר והפריסט: החישוב הכבד (2,770 וקטורים,
+  // דמיון וסינון כפולים) רץ פעם אחת לכל גרסה, וכל isolate אחר קורא מחרוזת אחת.
+  const rowKey = `moods:${entry.runtime.version}:${preset}`;
+  let row = null;
+  if (env.SCORES_KV) {
+    try {
+      row = await env.SCORES_KV.get(rowKey, "json");
+    } catch {
+      row = null;
+    }
+  }
+  if (!Array.isArray(row)) {
+    row = buildRow(entry.runtime, modern, preset);
+    if (env.SCORES_KV && row.length) {
+      try {
+        await env.SCORES_KV.put(rowKey, JSON.stringify(row));
+      } catch {
+        /* מטמון הוא אופטימיזציה בלבד */
+      }
+    }
+  }
   const total = row.length;
   const offset = Math.max(0, Math.min(total, Number(body.offset) || 0));
   const pageSize = Math.min(MAX_PAGE, Math.max(1, Number(body.limit) || ROW_INITIAL));
 
-  // total = כל החברים בשורה (אחרי דדופ); מוצגים עד ROW_LIMIT הסרטים הקרובים ביותר.
-  const shownEnd = Math.min(offset + pageSize, ROW_LIMIT);
+  // כל השורה זמינה לגלילה: total = כל החברים (אחרי דדופ), והדפדפן מבקש עוד עמודים.
+  const shownEnd = Math.min(offset + pageSize, row.length);
   const items = row.slice(offset, shownEnd).map(({ i, sim }) => [
     entry.runtime.ids[i],
     sim,
@@ -57,7 +77,7 @@ export async function onRequestPost({ request, env }) {
     offset,
     limit: pageSize,
     chunk: ROW_CHUNK,
-    done: offset + items.length >= Math.min(total, ROW_LIMIT),
+    done: offset + items.length >= total,
     items,
   });
 }
