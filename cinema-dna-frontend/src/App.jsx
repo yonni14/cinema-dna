@@ -373,6 +373,8 @@ function App() {
   const [selectedLanguages, setSelectedLanguages] = useState([]);
   const [yearRange, setYearRange] = useState(null);
   const [showAllLanguages, setShowAllLanguages] = useState(false);
+  // חיפוש בתוך הכרטיסייה: מסנן את צ'יפי השפה והעשורים בלי לשנות את הסינון עצמו
+  const [langYearQuery, setLangYearQuery] = useState('');
   // שפה ושנה יושבות בכרטיסייה סגורה שאפשר להרחיב (ברירת מחדל: סגור)
   const [isLangYearOpen, setIsLangYearOpen] = useState(false);
 
@@ -683,6 +685,25 @@ function App() {
     }
     return [...counts.entries()].sort((a, b) => b[0] - a[0]);
   }, [allMovies]);
+  // צ'יפים מסוננים לפי החיפוש שבכרטיסייה (תצוגה בלבד — הסינון בפועל לא משתנה)
+  const langYearSearch = langYearQuery.trim().toLowerCase();
+  const visibleLanguageOptions = useMemo(() => {
+    if (!langYearSearch) return showAllLanguages ? languageOptions : languageOptions.slice(0, 12);
+    return languageOptions.filter(([lang]) => lang.toLowerCase().includes(langYearSearch));
+  }, [langYearSearch, showAllLanguages, languageOptions]);
+  const visibleDecadeOptions = useMemo(() => {
+    if (!langYearSearch) return decadeOptions;
+    if (/^\d+$/.test(langYearSearch)) {
+      const n = Number(langYearSearch);
+      return decadeOptions.filter(([decade]) => {
+        const lo = Math.max(yearBounds[0], decade);
+        const hi = Math.min(yearBounds[1], decade + 9);
+        return (n >= lo && n <= hi) || String(decade).includes(langYearSearch);
+      });
+    }
+    return decadeOptions.filter(([decade]) => String(decade).includes(langYearSearch));
+  }, [langYearSearch, decadeOptions, yearBounds]);
+
 
   const yearCount = useMemo(
     () =>
@@ -1853,9 +1874,18 @@ function App() {
         {isLangYearOpen && (
           <>
         <div className="pt-4">
+        <input
+          type="search"
+          value={langYearQuery}
+          onChange={(e) => setLangYearQuery(e.target.value)}
+          placeholder="חיפוש שפה או שנה…"
+          aria-label="חיפוש שפה או שנה"
+          dir="rtl"
+          className="w-full mb-3 text-[11px] px-2 py-[5px] border border-[#DCD7CE] bg-transparent text-[#141614] placeholder:text-[#858A81] focus:border-[#141614] outline-none"
+        />
         <div className="text-[11px] text-[#52574F] mb-2">שפה</div>
         <div className="flex flex-wrap gap-1.5">
-          {(showAllLanguages ? languageOptions : languageOptions.slice(0, 12)).map(([lang, count]) => {
+          {visibleLanguageOptions.map(([lang, count]) => {
             const isOn = selectedLanguages.includes(lang);
             return (
               <button
@@ -1876,7 +1906,7 @@ function App() {
               </button>
             );
           })}
-          {languageOptions.length > 12 && (
+          {!langYearSearch && languageOptions.length > 12 && (
             <button
               type="button"
               onClick={() => setShowAllLanguages((v) => !v)}
@@ -1894,7 +1924,7 @@ function App() {
           </span>
         </div>
         <div className="flex flex-wrap gap-1.5 mb-3">
-          {decadeOptions.map(([decade, count]) => {
+          {visibleDecadeOptions.map(([decade, count]) => {
             const lo = Math.max(yearBounds[0], decade);
             const hi = Math.min(yearBounds[1], decade + 9);
             const isOn = yearFrom === lo && yearTo === hi;
