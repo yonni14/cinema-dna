@@ -1407,7 +1407,7 @@ function App() {
   // מחליפים לפלייסהולדר במקום אייקון תמונה שבורה.
   // לפני מעבר לפלייסהולדר מנסים לטעון שוב את התמונה (עד 3 ניסיונות, בהשהיה גדלה),
   // כי כשל חד-פעמי (למשל הגבלת קצב של r2.dev בעת טעינת הרבה פוסטרים יחד) לא אומר שהקובץ חסר.
-  const IMG_RETRY_DELAYS_MS = [800, 2000, 4500];
+  const IMG_RETRY_DELAYS_MS = [800, 2000, 4500, 8000, 12000];
 
   const handleImgError = (e) => {
     const img = e.currentTarget;
@@ -2779,7 +2779,7 @@ function App() {
 
             {/* שורות מצב רוח — סקשן בית מעל הקטלוג */}
             {!selectedMovie && !selectedDirector && currentPage === 'home' && !hasActiveFilters && allMovies.length > 0 && (
-              <div className="pb-4 mb-16">
+              <div className="pb-12 mb-20 border-b border-[#DCD7CE]">
                 <MoodRows
                   movieById={movieIndexRef.current}
                   fetchRow={fetchMoodRow}

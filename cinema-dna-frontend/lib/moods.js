@@ -68,6 +68,12 @@ export const MOOD_PRESETS = [
     filter: { min: { cognitive_effort: 5 } },
   },
   {
+    name: "רומנטי ונוגע",
+    target: { emotional_warmth: 9, sexuality_level: 3, emotional_heaviness: 5, emotional_restraint: 5, closing_resonance: 4, psychological_depth: 7 },
+    weights: { emotional_warmth: 2.5, sexuality_level: 0.8, closing_resonance: 0.8, psychological_depth: 0.8 },
+    filter: { min: { emotional_warmth: 7 } },
+  },
+  {
     name: "מתח ומותחן",
     target: { plot_vs_mood: 2, emotional_restraint: 3, violence_level: 4, ambiguity_level: 4, grounded_vs_surreal: 3, cognitive_effort: 5, emotional_warmth: 4, emotional_heaviness: 7 },
     weights: { plot_vs_mood: 2.0, emotional_restraint: 1.2, violence_level: 1.0, ambiguity_level: 0.8, cognitive_effort: 0.6, grounded_vs_surreal: 0.5 },
@@ -96,12 +102,6 @@ export const MOOD_PRESETS = [
     target: { plot_vs_mood: 9, emotional_restraint: 8, cognitive_effort: 8, emotional_heaviness: 6, ambiguity_level: 7, chamber_intimacy: 6 },
     weights: { plot_vs_mood: 2.5, emotional_restraint: 1.2, cognitive_effort: 1.2, ambiguity_level: 0.6 },
     filter: { min: { plot_vs_mood: 7, cognitive_effort: 6 } },
-  },
-  {
-    name: "רומנטי ונוגע",
-    target: { emotional_warmth: 9, sexuality_level: 3, emotional_heaviness: 5, emotional_restraint: 5, closing_resonance: 4, psychological_depth: 7 },
-    weights: { emotional_warmth: 2.5, sexuality_level: 0.8, closing_resonance: 0.8, psychological_depth: 0.8 },
-    filter: { min: { emotional_warmth: 7 } },
   },
 ];
 
