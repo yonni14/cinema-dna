@@ -363,7 +363,7 @@ function App() {
   const [requestFilm, setRequestFilm] = useState(null);
   const [requestQuery, setRequestQuery] = useState('');
   const [corpusTarget, setCorpusTarget] = useState(null);
-  const [displayLimit, setDisplayLimit] = useState(200);
+  const [displayLimit, setDisplayLimit] = useState(40);
   const [loading, setLoading] = useState(true);
   const [corpusMeta, setCorpusMeta] = useState(null);
   const [rank, setRank] = useState(null);
@@ -375,7 +375,6 @@ function App() {
   const rankBodyRef = useRef(null);
   const compareCacheRef = useRef(new Map());
   const sentinelRef = useRef(null);
-  const catalogSentinelRef = useRef(null);
   const movieIndexRef = useRef(new Map());
   const [numFilters, setNumFilters] = useState({});
   // סינון שפה ושנה: שפות נבחרות מתוך המאגר + טווח שנים (null = כל הטווח שקיים בנתונים)
@@ -976,22 +975,6 @@ function App() {
     [fetchMoodRow]
   );
 
-  // גלילת הקטלוג: כשהקצה של החלון המוצג מתקרב, מוסיפים עוד 300 כרטיסים ל-DOM.
-  useEffect(() => {
-    const el = catalogSentinelRef.current;
-    if (!el) return undefined;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setDisplayLimit((n) => Math.min(filteredAndSortedMovies.length, n + 300));
-        }
-      },
-      { rootMargin: '900px' }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [filteredAndSortedMovies.length, displayLimit]);
-
   // גלילה: כשהקצה של הרשימה מתקרב למסך מבקשים את העמוד הבא מהשרת
   useEffect(() => {
     const el = sentinelRef.current;
@@ -1288,9 +1271,7 @@ function App() {
     return result;
   }, [allMovies, schema, rank, rankSims, contentFilters, selectedMovie, selectedDirector, selectedLanguages, yearFrom, yearTo]);
 
-  // רק חלון של כרטיסים מורכב ל-DOM; הגלילה מוסיפה עוד. 2,770 כרטיסים בבת אחת
-  // היו הופכים את הציור הראשון לאיטי בלי שום תועלת.
-  const visibleMovies = filteredAndSortedMovies.slice(0, displayLimit);
+  const visibleMovies = filteredAndSortedMovies;
   // סך הסרטים ברשימה: מהשרת כשיש דירוג, אחרת מהקטלוג המקומי
   const listTotal = rank ? rank.total : filteredAndSortedMovies.length;
 
@@ -2955,10 +2936,6 @@ function App() {
                       );
                     })}
                   </div>
-
-                  {visibleMovies.length < filteredAndSortedMovies.length && (
-                    <div ref={catalogSentinelRef} className="h-1" aria-hidden="true" />
-                  )}
 
                   <div className="pt-12 border-t border-[#DCD7CE] text-center space-y-2">
                     <div className="font-mono-tech text-[10px] tracking-widest text-[#858A81] uppercase">
