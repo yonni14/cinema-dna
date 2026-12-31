@@ -3,27 +3,11 @@
 
 import { getCorpusMeta } from "../../lib/corpus.js";
 import { ALL_AXES } from "../../lib/scores-core.js";
+import { edgeCache, readEdge, storeEdge } from "../../lib/edge-cache.js";
 
-const json = (body, status = 200, headers = {}) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "public, max-age=60, s-maxage=60",
-      ...headers,
-    },
-  });
+const TYPE = { "Content-Type": "application/json; charset=utf-8" };
 
-export async function onRequestGet(context) {
-  const { request, env } = context;
-  const cache = typeof caches !== "undefined" ? caches.default : null;
-  if (cache) {
-    const hit = await cache.match(request);
-    if (hit) return hit;
-  }
-  const meta = await getCorpusMeta(env);
-  if (!meta) return json({ error: "corpus_unavailable" }, 503, { "Cache-Control": "no-store" });
-
+function payload(meta) {
   const keys = meta.keys || [];
   const means = {};
   const stds = {};
@@ -31,14 +15,12 @@ export async function onRequestGet(context) {
     means[key] = Number(Number(meta.means?.[key] || 0).toFixed(4));
     stds[key] = Number(Number(meta.stds?.[key] || 1).toFixed(4));
   });
-
   const axes = ALL_AXES.filter((a) => keys.includes(a.key)).map((a) => ({
     key: a.key,
     min: a.min,
     max: a.max,
   }));
-
-  const response = json({
+  return JSON.stringify({
     v: meta.v,
     count: meta.count,
     keys,
@@ -47,8 +29,36 @@ export async function onRequestGet(context) {
     stds,
     hasPeak: !!meta.hasPeak,
   });
-  if (cache && context.waitUntil) {
-    context.waitUntil(cache.put(request, response.clone()));
+}
+
+export async function onRequestGet(context) {
+  const { request, env } = context;
+  const cache = edgeCache();
+  const hit = await readEdge(cache, request);
+
+  if (hit && !hit.stale) return hit.res;
+
+  if (hit) {
+    context.waitUntil(
+      (async () => {
+        const meta = await getCorpusMeta(env);
+        if (meta) storeEdge(cache, request, payload(meta), TYPE, null);
+      })()
+    );
+    return hit.res;
   }
-  return response;
+
+  const meta = await getCorpusMeta(env);
+  if (!meta) {
+    return new Response(JSON.stringify({ error: "corpus_unavailable" }), {
+      status: 503,
+      headers: { ...TYPE, "Cache-Control": "no-store" },
+    });
+  }
+
+  const body = payload(meta);
+  storeEdge(cache, request, body, TYPE, context.waitUntil);
+  return new Response(body, {
+    headers: { ...TYPE, "Cache-Control": "public, max-age=60, s-maxage=60" },
+  });
 }
