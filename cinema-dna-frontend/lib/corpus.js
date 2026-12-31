@@ -10,6 +10,7 @@
 import { buildRuntime } from "./scores-core.js";
 
 const KV_KEY = "corpus:current";
+const CATALOG_KEY = "catalog:current";
 const CACHE_TTL_MS = 60 * 1000;
 
 let cache = null; // { version, runtime, at }
@@ -91,6 +92,46 @@ async function fromD1(env) {
     dir: rows.map((r) => r.director || ""),
     src,
   };
+}
+
+let catalogCache = null;
+
+/**
+ * הקטלוג הפומבי (מטא-דאטה בלבד, בלי ציונים) יושב ב-KV ומגיע דרך /api/catalog.
+ * כך אין קובץ של 2MB בריפו, וכל עדכון קורפוס לא מחייב קומיט.
+ */
+export async function getCatalog(env) {
+  if (catalogCache && fresh(catalogCache)) return catalogCache.data;
+  if (!env.SCORES_KV) return null;
+  try {
+    const raw = await env.SCORES_KV.get(CATALOG_KEY);
+    if (!raw) return null;
+    catalogCache = { data: raw, at: Date.now() };
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+let yearsCache = null;
+
+/**
+ * שנות ההפצה לפי סדר המאגר (אותו סדר כמו film_scores.ord וקטלוג ה-KV).
+ * שורות המצב רוח צריכות אותן כדי להציג קודם סרטים חדשים, והן לא יכולות
+ * לקרוא את הקטלוג (2MB, יותר ממכסת ה-CPU של Pages Functions).
+ */
+export async function getYears(env) {
+  if (yearsCache && fresh(yearsCache)) return yearsCache.data;
+  const raw = await metaValue(env, "years");
+  if (!raw) return null;
+  try {
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return null;
+    yearsCache = { data: arr, at: Date.now() };
+    return arr;
+  } catch {
+    return null;
+  }
 }
 
 let metaCache = null;

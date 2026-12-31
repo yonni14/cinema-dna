@@ -1,9 +1,11 @@
 /**
- * הגבלת קצב בסיסית: חלון של דקה לכל IP.
+ * הגבלת קצב: חלון של דקה לכל IP, 60 בקשות כברירת מחדל.
  *
- * ברירת המחדל: 60 בקשות בדקה. אפשר לשנות דרך משתנה הסביבה RATE_LIMIT_PER_MINUTE
- * (ערך 0 מכבה את ההגבלה). המונה יושב ב-KV כשקיים binding; בלי KV נשמר מונה
- * מקומי ב-isolate (הגנה חלקית בלבד, אבל לא שוברת את האתר).
+ * אפשר לשנות דרך משתנה הסביבה RATE_LIMIT_PER_MINUTE (ערך 0 מכבה את ההגבלה).
+ *
+ * המונה יושב ב-D1: KV לא מתאים לספירה כי קריאות ממנו חוזרות מגרסה ישנה עד 60
+ * שניות, ואז ההגבלה לא נאכפת בפועל. אם אין D1, נשמר מונה מקומי ב-isolate
+ * (הגנה חלקית בלבד, אבל לא שוברת את האתר).
  */
 
 const DEFAULT_LIMIT = 60;
@@ -20,7 +22,9 @@ function clientIp(request) {
     request.headers.get("CF-Connecting-IP") ||
     request.headers.get("X-Forwarded-For") ||
     "unknown"
-  ).split(",")[0].trim();
+  )
+    .split(",")[0]
+    .trim();
 }
 
 /**
@@ -32,25 +36,33 @@ export async function checkRateLimit(env, request) {
 
   const ip = clientIp(request);
   const windowId = Math.floor(Date.now() / 60000);
-  const key = `rl:${ip}:${windowId}`;
+  const bucket = `${ip}:${windowId}`;
 
-  if (env.SCORES_KV) {
+  if (env.DB) {
     try {
-      const current = Number((await env.SCORES_KV.get(key)) || 0);
-      if (current >= limit) {
-        return { allowed: false, remaining: 0, limit, retryAfter: 60 - (Date.now() % 60000) / 1000 };
-      }
-      await env.SCORES_KV.put(key, String(current + 1), { expirationTtl: 120 });
-      return { allowed: true, remaining: Math.max(0, limit - current - 1), limit };
+      const expires = Math.floor(Date.now() / 1000) + 180;
+      const row = await env.DB.prepare(
+        "INSERT INTO rate_limit (bucket, count, expires_at) VALUES (?1, 1, ?2) " +
+          "ON CONFLICT(bucket) DO UPDATE SET count = count + 1 RETURNING count"
+      )
+        .bind(bucket, expires)
+        .first();
+      const count = row && row.count ? Number(row.count) : 1;
+      return {
+        allowed: count <= limit,
+        remaining: Math.max(0, limit - count),
+        limit,
+        retryAfter: 60,
+      };
     } catch {
-      // KV לא זמין — ממשיכים למונה המקומי
+      // D1 לא זמין — ממשיכים למונה המקומי
     }
   }
 
   const now = Date.now();
-  const entry = memory.get(key);
+  const entry = memory.get(bucket);
   if (!entry || entry.expires < now) {
-    memory.set(key, { count: 1, expires: now + 60000 });
+    memory.set(bucket, { count: 1, expires: now + 60000 });
     return { allowed: true, remaining: limit - 1, limit };
   }
   if (entry.count >= limit) {
