@@ -96,7 +96,11 @@ export const MOOD_PRESETS = [
     name: "אפל ומטריד",
     target: {"chamber_intimacy": 5.52, "emotional_restraint": 5.16, "plot_vs_mood": 4.74, "raw_vs_stylized": 6.07, "emotional_warmth": 2.44, "psychological_depth": 7.83, "irony_and_satire": 3.3, "ambiguity_level": 6.4, "grounded_vs_surreal": 3.69, "emotional_heaviness": 8.22, "violence_level": 3.32, "sexuality_level": 2.28, "cognitive_effort": 6.17, "closing_resonance": 7.93},
     weights: {"chamber_intimacy": 0.07, "emotional_restraint": 0.0, "plot_vs_mood": 0.01, "raw_vs_stylized": 0.0, "emotional_warmth": 0.58, "psychological_depth": 0.47, "irony_and_satire": 0.07, "ambiguity_level": 0.26, "grounded_vs_surreal": 0.0, "emotional_heaviness": 0.62, "violence_level": 0.07, "sexuality_level": 0.0, "cognitive_effort": 0.3, "closing_resonance": 0.56},
-    filter: { min: { emotional_heaviness: 7 }, max: { emotional_warmth: 4 } },
+    filter: {
+      min: { emotional_heaviness: 7 },
+      max: { emotional_warmth: 4 },
+      any: [{ min: { psychological_depth: 6.5 } }, { min: { grounded_vs_surreal: 5 } }],
+    },
   },
   {
     name: "איטי ומדיטטיבי",
@@ -110,6 +114,20 @@ function axisValue(runtime, i, key) {
   const j = runtime.keys.indexOf(key);
   if (j < 0) return 0;
   return Number(runtime.raw[i][j]) || 0;
+}
+
+function groupPasses(runtime, i, g) {
+  if (g.min) {
+    for (const [key, value] of Object.entries(g.min)) {
+      if (axisValue(runtime, i, key) < value) return false;
+    }
+  }
+  if (g.max) {
+    for (const [key, value] of Object.entries(g.max)) {
+      if (axisValue(runtime, i, key) > value) return false;
+    }
+  }
+  return true;
 }
 
 function passesPreset(runtime, i, preset) {
@@ -131,6 +149,10 @@ function passesPreset(runtime, i, preset) {
     for (const [key, value] of Object.entries(f.max)) {
       if (axisValue(runtime, i, key) > value) return false;
     }
+  }
+  // קבוצת "או": מספיק שאחד התנאים שבתוכה מתקיים (למשל עומק >= 6.5 או סוריאליזם >= 5)
+  if (Array.isArray(f.any) && f.any.length && !f.any.some((g) => groupPasses(runtime, i, g))) {
+    return false;
   }
   return true;
 }
