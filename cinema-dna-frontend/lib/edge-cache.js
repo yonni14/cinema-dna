@@ -24,7 +24,7 @@ export async function readEdge(cache, key) {
 }
 
 export function storeEdge(cache, key, body, headers, waitUntil) {
-  if (!cache || !key) return;
+  if (!cache || !key) return Promise.resolve();
   const res = new Response(body, {
     headers: {
       ...headers,
@@ -34,4 +34,5 @@ export function storeEdge(cache, key, body, headers, waitUntil) {
   });
   const put = cache.put(key, res).catch(() => {});
   if (waitUntil) waitUntil(put);
+  return put;
 }

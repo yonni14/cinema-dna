@@ -21,7 +21,7 @@ export async function onRequestGet(context) {
     context.waitUntil(
       (async () => {
         const catalog = await getCatalog(env);
-        if (catalog) storeEdge(cache, request, catalog, TYPE, null);
+        if (catalog) await storeEdge(cache, request, catalog, TYPE, null);
       })()
     );
     return hit.res;

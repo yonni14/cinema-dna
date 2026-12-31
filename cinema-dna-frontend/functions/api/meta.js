@@ -42,7 +42,7 @@ export async function onRequestGet(context) {
     context.waitUntil(
       (async () => {
         const meta = await getCorpusMeta(env);
-        if (meta) storeEdge(cache, request, payload(meta), TYPE, null);
+        if (meta) await storeEdge(cache, request, payload(meta), TYPE, null);
       })()
     );
     return hit.res;

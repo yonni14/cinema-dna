@@ -88,7 +88,7 @@ export async function onRequestPost(context) {
     context.waitUntil(
       (async () => {
         const fresh = await build();
-        if (fresh) storeEdge(cache, cacheKey, fresh, TYPE, null);
+        if (fresh) await storeEdge(cache, cacheKey, fresh, TYPE, null);
       })()
     );
     return edge.res;
