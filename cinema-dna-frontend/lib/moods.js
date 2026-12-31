@@ -110,10 +110,15 @@ export const MOOD_PRESETS = [
   },
 ];
 
+// שדות התוכן מוצגים בכרטיס כמספרים שלמים, ולכן גם התנאים נבדקים על הערך המעוגל:
+// סרט שהכרטיס שלו מציג "מאמץ קוגניטיבי 4" לא ייכנס לשורה שדורשת 5.
+const INT_AXES = new Set(["cognitive_effort", "closing_resonance"]);
+
 function axisValue(runtime, i, key) {
   const j = runtime.keys.indexOf(key);
   if (j < 0) return 0;
-  return Number(runtime.raw[i][j]) || 0;
+  const v = Number(runtime.raw[i][j]) || 0;
+  return INT_AXES.has(key) ? Math.round(v) : v;
 }
 
 function groupPasses(runtime, i, g) {
@@ -133,12 +138,12 @@ function groupPasses(runtime, i, g) {
 function passesPreset(runtime, i, preset) {
   const f = preset.filter || {};
   if (f.peakMin !== undefined) {
-    const pv = runtime.pv[i];
-    if (!(Number(pv) >= f.peakMin)) return false;
+    const pv = Math.round(Number(runtime.pv[i]) || 0);
+    if (!(pv >= f.peakMin)) return false;
   }
   if (f.peakMax !== undefined) {
-    const pv = runtime.pv[i];
-    if (Number(pv) > f.peakMax) return false;
+    const pv = Math.round(Number(runtime.pv[i]) || 0);
+    if (pv > f.peakMax) return false;
   }
   if (f.min) {
     for (const [key, value] of Object.entries(f.min)) {
