@@ -44,6 +44,11 @@ export function clientIp(request) {
 
 const nowS = () => Math.floor(Date.now() / 1000);
 
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 function cookieValue(request, name) {
   const raw = request.headers.get("Cookie") || "";
   for (const part of raw.split(";")) {
@@ -132,14 +137,34 @@ export async function saveSession(env, s) {
   }
 }
 
+/**
+ * ניקוי יזום של טבלאות הזמניות: רשומות rate_limit שפגו, וסשנים שפגו
+ * לפני יותר מיממה. רץ בהסתברות נמוכה בכל יצירת סשן, כדי שלא להוסיף
+ * שתי כתיבות D1 לכל בקשה.
+ */
+export async function pruneOld(env) {
+  if (!env.DB) return;
+  const ts = nowS();
+  try {
+    await env.DB.prepare("DELETE FROM rate_limit WHERE expires_at < ?1").bind(ts).run();
+    await env.DB.prepare("DELETE FROM api_session WHERE expires_at < ?1").bind(ts - 86400).run();
+  } catch {
+    /* ניקוי הוא תחזוקה; כישלון לא מפיל את הבקשה */
+  }
+}
+
 export async function createSession(env, ip) {
   const ts = nowS();
+  // פרטיות: גם כאן לא נשמר IP גולמי, אלא גיבוב חד-כיווני עם מלח קבוע.
+  const ipHash = ip
+    ? (await sha256Hex(`${ip}|cinema-dna-session`)).slice(0, 32)
+    : "";
   const session = {
     sid: randomId(),
     createdAt: ts,
     seenAt: ts,
     expiresAt: ts + SESSION_TTL_S,
-    ip,
+    ip: ipHash,
     filmFetches: 0,
     windowStart: ts,
     reauth: 0,
@@ -151,8 +176,11 @@ export async function createSession(env, ip) {
       "INSERT INTO api_session (sid, created_at, seen_at, expires_at, ip, film_fetches, window_start, reauth, opens, blocked_until) " +
         "VALUES (?1, ?2, ?3, ?4, ?5, 0, ?2, 0, '[]', 0)"
     )
-      .bind(session.sid, ts, ts, session.expiresAt, ip)
+      .bind(session.sid, ts, ts, session.expiresAt, ipHash)
       .run();
+  }
+  if (env.DB && Math.random() < 0.1) {
+    await pruneOld(env);
   }
   return session;
 }
