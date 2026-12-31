@@ -2993,6 +2993,33 @@ function App() {
         setWeights={setWeights}
         onReset={() => setWeights(DEFAULT_WEIGHTS)}
       />
+
+      {/* הודעת Turnstile — Cloudflare דורשת ליידע את המשתמשים בשימוש בו */}
+      <footer
+        dir="rtl"
+        className="max-w-[1400px] mx-auto px-6 pt-4 pb-10 text-[10px] leading-relaxed text-[#858A81]"
+      >
+        האתר מוגן באמצעות Cloudflare Turnstile כדי למנוע שימוש אוטומטי.
+        השימוש כפוף ל
+        <a
+          href="https://www.cloudflare.com/privacypolicy/"
+          target="_blank"
+          rel="noreferrer"
+          className="underline hover:text-[#141614]"
+        >
+          מדיניות הפרטיות
+        </a>
+        {' ול'}
+        <a
+          href="https://www.cloudflare.com/website-terms/"
+          target="_blank"
+          rel="noreferrer"
+          className="underline hover:text-[#141614]"
+        >
+          תנאי השירות
+        </a>
+        {' של Cloudflare.'}
+      </footer>
     </div>
   );
 }
