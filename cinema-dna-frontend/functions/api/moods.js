@@ -34,12 +34,12 @@ async function rowFor(env, runtime, modern, preset) {
   return row;
 }
 
-export async function onRequestPost({ request, env }) {
+const EDGE_TTL = 60;
+
+export async function onRequestPost(context) {
+  const { request, env } = context;
   const limit = await checkRateLimit(env, request);
   if (!limit.allowed) return tooMany({ limit: limit.limit });
-
-  const gate = await requireSession(env, request);
-  if (gate.response) return gate.response;
 
   let body = {};
   try {
@@ -48,6 +48,20 @@ export async function onRequestPost({ request, env }) {
     body = {};
   }
   const pageSize = Math.min(MAX_PAGE, Math.max(1, Number(body.limit) || ROW_INITIAL));
+
+  // שכבת קצה: התשובה אינה תלויה במשתמש, רק בגודל העמוד ובגרסת הקורפוס, ולכן
+  // נשמרת ב-cache של Cloudflare תחת מפתח GET. בקשה חוזרת לא משלמת סשן, D1 או חישוב.
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  const cacheUrl = new URL(request.url);
+  cacheUrl.searchParams.set("limit", String(pageSize));
+  const cacheKey = cache ? new Request(cacheUrl.toString(), { method: "GET" }) : null;
+  if (cache && cacheKey) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit;
+  }
+
+  const gate = await requireSession(env, request);
+  if (gate.response) return gate.response;
 
   const entry = await getCorpus(env);
   if (!entry) return json({ error: "corpus_unavailable" }, 503);
@@ -69,5 +83,11 @@ export async function onRequestPost({ request, env }) {
     };
   });
 
-  return json({ v: runtime.version, limit: pageSize, rows });
+  const response = json({ v: runtime.version, limit: pageSize, rows }, 200, {
+    "Cache-Control": `public, max-age=${EDGE_TTL}, s-maxage=${EDGE_TTL}`,
+  });
+  if (cache && cacheKey && context.waitUntil) {
+    context.waitUntil(cache.put(cacheKey, response.clone()));
+  }
+  return response;
 }
