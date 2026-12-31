@@ -54,18 +54,20 @@ export async function onRequestPost({ request, env }) {
   const modern = await getModern(env);
   const { runtime } = entry;
 
-  const rows = [];
-  for (let preset = 0; preset < MOOD_PRESETS.length; preset += 1) {
-    const row = await rowFor(env, runtime, modern, preset);
+  // כל שבע השורות נקראות במקביל; קריאה טורית הוסיפה כחצי שנייה לבקשה.
+  const built = await Promise.all(
+    MOOD_PRESETS.map((_, preset) => rowFor(env, runtime, modern, preset))
+  );
+  const rows = built.map((row, preset) => {
     const slice = row.slice(0, pageSize);
-    rows.push({
+    return {
       preset,
       name: MOOD_PRESETS[preset].name,
       total: row.length,
       done: slice.length >= row.length,
       items: slice.map(({ i, sim }) => [runtime.ids[i], sim]),
-    });
-  }
+    };
+  });
 
   return json({ v: runtime.version, limit: pageSize, rows });
 }
