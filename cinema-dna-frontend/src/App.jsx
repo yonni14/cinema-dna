@@ -2773,13 +2773,15 @@ function App() {
 
             {/* שורות מצב רוח — סקשן בית מעל הקטלוג */}
             {!selectedMovie && !selectedDirector && currentPage === 'home' && !hasActiveFilters && allMovies.length > 0 && (
-              <MoodRows
-                movieById={movieIndexRef.current}
-                fetchRow={fetchMoodRow}
-                getImageUrl={getImageUrl}
-                onImgError={handleImgError}
-                onSelect={handleMovieSelect}
-              />
+              <div className="pb-10 mb-12 border-b-2 border-[#141614]">
+                <MoodRows
+                  movieById={movieIndexRef.current}
+                  fetchRow={fetchMoodRow}
+                  getImageUrl={getImageUrl}
+                  onImgError={handleImgError}
+                  onSelect={handleMovieSelect}
+                />
+              </div>
             )}
 
             {/* MOVIE GRID */}
@@ -2794,7 +2796,7 @@ function App() {
                       UPDATING
                     </span>
                   )}
-                  {selectedMovie && !isDesktop ? SIMILAR_HEADER_HINT : `${filteredAndSortedMovies.length} ENTRIES`}
+                  {selectedMovie && !isDesktop ? SIMILAR_HEADER_HINT : `${listTotal} ENTRIES`}
                 </span>
               </div>
 
