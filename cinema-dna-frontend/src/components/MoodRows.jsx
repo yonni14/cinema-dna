@@ -18,7 +18,48 @@ const APPEND_THRESHOLD = 480;
 // מספר השלדים שממלאים שורה שעוד לא נטענה — מספיק כדי למלא את רוחב המסך.
 const SKELETON_CARDS = 6;
 
+// גלילה חלקה: גלגלת/משטח מגע אופקיים ממשיכים בגלישה עם דעיכה, כמו ברשתות.
+// גלילה אנכית נשארת של הדף, כדי לא לתקוע את העמוד.
+function useSmoothWheel(railRef) {
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el) return undefined;
+    let target = el.scrollLeft;
+    let raf = 0;
+    const bounds = () => {
+      const max = Math.max(0, el.scrollWidth - el.clientWidth);
+      const rtl = getComputedStyle(el).direction === 'rtl';
+      return rtl ? { lo: -max, hi: 0 } : { lo: 0, hi: max };
+    };
+    const step = () => {
+      const diff = target - el.scrollLeft;
+      if (Math.abs(diff) < 0.5) {
+        el.scrollLeft = target;
+        raf = 0;
+        return;
+      }
+      el.scrollLeft += diff * 0.2;
+      raf = requestAnimationFrame(step);
+    };
+    const onWheel = (event) => {
+      const dx = event.deltaX;
+      if (!dx || Math.abs(dx) <= Math.abs(event.deltaY)) return;
+      const { lo, hi } = bounds();
+      if (hi - lo < 8) return;
+      event.preventDefault();
+      target = Math.max(lo, Math.min(hi, target + dx * 1.8));
+      if (!raf) raf = requestAnimationFrame(step);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [railRef]);
+}
+
 function MoodRail({ movies, failed, getImageUrl, onImgError, onSelect, railRef, onScroll }) {
+  useSmoothWheel(railRef);
   // שורה שעוד אין לה כרטיסים (לפני שהנתונים הגיעו, או לפני שהקטלוג נטען) מציירת
   // שלדים בגודל הכרטיס הסופי. בלי זה השורה הייתה שטוחה ואז קופצת לגובה מלא.
   const items = movies.length
@@ -30,7 +71,7 @@ function MoodRail({ movies, failed, getImageUrl, onImgError, onSelect, railRef, 
     <div
       ref={railRef}
       onScroll={onScroll}
-      className="mood-rail flex gap-3 sm:gap-4 overflow-x-auto overflow-y-hidden pt-4 md:pt-5"
+      className="mood-rail flex gap-3 sm:gap-4 overflow-x-auto overflow-y-hidden overscroll-x-contain pt-4 md:pt-5 [scrollbar-width:none] [-webkit-overflow-scrolling:touch]"
     >
       {items.map((item, i) =>
         item.movie ? (
@@ -58,6 +99,7 @@ function MoodRail({ movies, failed, getImageUrl, onImgError, onSelect, railRef, 
 
 function MoodRow({ index, name, movieById, fetchRow, getImageUrl, onImgError, onSelect }) {
   const [entries, setEntries] = useState([]);
+  const [total, setTotal] = useState(null);
   const [done, setDone] = useState(false);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -83,6 +125,7 @@ function MoodRow({ index, name, movieById, fetchRow, getImageUrl, onImgError, on
         // מתחילות להיטען במקביל לקטלוג ולא אחריו.
         const page = data.items.map(([id, sim]) => ({ id, sim }));
         setEntries((prev) => (offset === 0 ? page : [...prev, ...page]));
+        if (typeof data.total === 'number') setTotal(data.total);
         countRef.current = (offset === 0 ? 0 : countRef.current) + data.items.length;
         doneRef.current = !!data.done;
         setDone(!!data.done);
@@ -130,13 +173,18 @@ function MoodRow({ index, name, movieById, fetchRow, getImageUrl, onImgError, on
     <section ref={sectionRef}>
       <div className="flex items-baseline pb-3 border-b border-[#DCD7CE]">
         <h2 className="text-base md:text-[20px] font-bold tracking-tight text-[#141614]">{name}</h2>
+        {total != null && (
+          <span className="font-mono-tech text-[10px] tracking-widest text-[#858A81] uppercase ps-3">
+            {total}
+          </span>
+        )}
         {loading && (
-          <span className="font-mono-tech text-[10px] tracking-widest text-[#858A81] uppercase pl-3 animate-pulse">
+          <span className="font-mono-tech text-[10px] tracking-widest text-[#858A81] uppercase ms-auto animate-pulse">
             LOADING
           </span>
         )}
         {failed && !loading && (
-          <span className="font-mono-tech text-[10px] tracking-widest text-[#8B3A2F] uppercase pl-3">
+          <span className="font-mono-tech text-[10px] tracking-widest text-[#8B3A2F] uppercase ms-auto">
             שגיאה בטעינה
           </span>
         )}
