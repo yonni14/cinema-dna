@@ -136,7 +136,8 @@ h1{font-size:30px;margin:0 0 6px;line-height:1.25}
 .sub{color:var(--dim);font-size:15px;margin:0 0 18px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px;padding:0;list-style:none}
 .chips li{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;color:var(--dim)}
-p.desc{font-size:16px;margin:0 0 24px;max-width:70ch}
+p.desc{font-size:16px;margin:0 0 24px;max-width:70ch;text-align:start}
+@media(max-width:520px){.hero img{width:150px}h1{font-size:24px}.hero{gap:18px}}
 h2{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:36px 0 12px;font-weight:600}
 ul.links{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
 ul.links a{text-decoration:none;font-size:15px}
@@ -157,9 +158,9 @@ footer{border-top:1px solid var(--line);padding:20px 24px;color:var(--dim);font-
     ${poster ? `<img src="${esc(poster)}" alt="${esc(t)}" loading="lazy">` : ""}
     <div class="meta">
       <h1>${esc(t)}</h1>
-      <p class="sub">${esc([film.year, film.director_h, film.e_title].filter(Boolean).join(" · "))}</p>
+      <p class="sub" dir="auto">${esc([film.year, film.director_h, film.e_title].filter(Boolean).join(" · "))}</p>
       ${genres.length ? `<ul class="chips">${genres.slice(0, 5).map((g) => `<li>${esc(g)}</li>`).join("")}</ul>` : ""}
-      ${film.description ? `<p class="desc">${esc(film.description)}</p>` : ""}
+      ${film.description ? `<p class="desc" dir="auto">${esc(film.description)}</p>` : ""}
       ${themes.length ? `<h2>נושאים</h2><ul class="chips">${themes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       ${langs.length || countries.length ? `<h2>שפה ומקור</h2><ul class="chips">${[...langs, ...countries].slice(0, 6).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       ${film.wiki_url ? `<p class="sub"><a href="${esc(film.wiki_url)}" rel="nofollow noopener" target="_blank">ויקיפדיה</a></p>` : ""}
