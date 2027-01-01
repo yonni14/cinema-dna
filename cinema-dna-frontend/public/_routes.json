@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/posters/*", "/directors/*", "/api/*"],
+  "include": ["/posters/*", "/directors/*", "/api/*", "/theory", "/film/*", "/sitemap.xml"],
   "exclude": []
 }
