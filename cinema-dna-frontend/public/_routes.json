@@ -6,7 +6,8 @@
     "/api/*",
     "/theory",
     "/film/*",
-    "/sitemap.xml"
+    "/sitemap.xml",
+    "/zz-inspect"
   ],
   "exclude": []
 }
