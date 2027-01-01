@@ -17,6 +17,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CATALOG_SECRET_FIELDS } from "../lib/corpus.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -38,14 +39,9 @@ const AXES = [
   ["closing_resonance", 1, 10],
 ];
 
-const PUBLIC_STRIP = new Set([
-  "dna",
-  "cognitive_effort",
-  "closing_resonance",
-  "peak_violence_threshold",
-  "peak_sexuality_threshold",
-  "confidence",
-]);
+// אותה רשימה שהשרת מסנן בה (/lib/corpus.js) — מקור אמת אחד, כדי שגל חדש
+// לא יוכל להחזיר שדות ציונים לקטלוג הפומבי.
+const PUBLIC_STRIP = new Set(CATALOG_SECRET_FIELDS);
 
 const SOURCE_CHUNK = 60000;
 const ROWS_PER_INSERT = 16;

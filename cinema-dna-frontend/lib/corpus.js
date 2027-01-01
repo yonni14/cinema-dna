@@ -100,14 +100,49 @@ let catalogCache = null;
  * הקטלוג הפומבי (מטא-דאטה בלבד, בלי ציונים) יושב ב-KV ומגיע דרך /api/catalog.
  * כך אין קובץ של 2MB בריפו, וכל עדכון קורפוס לא מחייב קומיט.
  */
+// שדות ציונים שאסור שייצאו מהקטלוג הפומבי. ההגנה כאן ולא רק בכלי הפרסום:
+// גל שנכנס ל-KV בלי לעבור דרך publicFilms() לא ידליף ציונים בכל מקרה.
+export const CATALOG_SECRET_FIELDS = [
+  "dna",
+  "cognitive_effort",
+  "closing_resonance",
+  "peak_violence_threshold",
+  "peak_sexuality_threshold",
+  "confidence",
+];
+
+function sanitizeCatalog(raw) {
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+  const films = Array.isArray(parsed) ? parsed : parsed.films;
+  if (!Array.isArray(films)) return raw;
+  let touched = false;
+  films.forEach((film) => {
+    if (!film || typeof film !== "object") return;
+    CATALOG_SECRET_FIELDS.forEach((key) => {
+      if (key in film) {
+        delete film[key];
+        touched = true;
+      }
+    });
+  });
+  if (!touched) return raw;
+  return JSON.stringify(Array.isArray(parsed) ? films : { ...parsed, films });
+}
+
 export async function getCatalog(env) {
   if (catalogCache && fresh(catalogCache)) return catalogCache.data;
   if (!env.SCORES_KV) return null;
   try {
     const raw = await env.SCORES_KV.get(CATALOG_KEY);
     if (!raw) return null;
-    catalogCache = { data: raw, at: Date.now() };
-    return raw;
+    const clean = sanitizeCatalog(raw);
+    catalogCache = { data: clean, at: Date.now() };
+    return clean;
   } catch {
     return null;
   }
