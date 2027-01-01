@@ -48,6 +48,18 @@ export default function FilmCard({
           onError={onImgError}
         />
 
+        {/* קישור אמיתי לעמוד הסרט: גוגל צריך <a href>, וגם מקלדת ופתיחה בטאב חדש */}
+        <a
+          href={`/film/${movie.orig_id || movie.id}`}
+          aria-label={titleOf(movie)}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            e.preventDefault();
+            if (onSelect) onSelect(e);
+          }}
+          className="absolute inset-0 z-0"
+        />
+
         {showCompare && onCompare && (
           <button
             type="button"
@@ -55,7 +67,7 @@ export default function FilmCard({
               e.stopPropagation();
               onCompare();
             }}
-            className="hidden lg:block absolute bottom-2 left-2 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity font-mono-tech text-[9px] tracking-wider bg-[#141614] text-[#F7F5F0] px-2 py-1 cursor-pointer"
+            className="hidden lg:block absolute bottom-2 left-2 z-10 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity font-mono-tech text-[9px] tracking-wider bg-[#141614] text-[#F7F5F0] px-2 py-1 cursor-pointer"
           >
             COMPARE →
           </button>
