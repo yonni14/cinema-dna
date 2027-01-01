@@ -17,7 +17,7 @@
 //
 //   { v, count, total, offset, limit, done, items: [[id, sim|null], ...], target?: {id, dna, ...} }
 
-import { getCorpus } from "../../lib/corpus.js";
+import { getCorpus, getFilmDetail } from "../../lib/corpus.js";
 import { rankAll, passesFilters, filmVector } from "../../lib/scores-core.js";
 import { checkRateLimit, tooMany } from "../../lib/ratelimit.js";
 import {
@@ -131,8 +131,12 @@ export async function onRequestPost({ request, env }) {
   };
 
   if (hasTarget) {
+    // הפירוט (תקציר, תמות, ויקי) לא יורד בקטלוג אלא כאן, עם פתיחת הסרט.
+    const targetId = runtime.ids[targetIdx];
+    const detail = await getFilmDetail(env, targetId);
     payload.target = {
-      id: runtime.ids[targetIdx],
+      id: targetId,
+      detail: detail || null,
       dna: filmVector(runtime, targetIdx),
       peak_violence_threshold: runtime.pv[targetIdx] ?? null,
       peak_sexuality_threshold: runtime.ps[targetIdx] ?? null,

@@ -1,14 +1,9 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Settings, X, SlidersHorizontal, ArrowRight, ArrowLeft, ArrowUp, User } from 'lucide-react';
 import Slider from 'rc-slider';
 import 'rc-slider/assets/index.css';
 import { processPublicFilms, buildSchemaFromMeta, getVectorKeys, DEFAULT_WEIGHTS, resolveAssetUrl } from './engine';
 import { THEME_TRANSLATIONS } from './themes';
-import WeightsSettingsModal from './components/WeightsSettingsModal';
-import RatingSuggestionModal from './components/RatingSuggestionModal';
-import TheoryPage from './components/TheoryPage';
-import FilmRequestModal, { InCorpusModal } from './components/FilmRequestModal';
-import AdminRequests from './components/AdminRequests';
 import MoodRows from './components/MoodRows';
 import { MOOD_ROW_NAMES, ROW_INITIAL } from './moodPresets';
 import FilmCard from './components/FilmCard';
@@ -16,6 +11,18 @@ import { getTurnstileToken } from './turnstile';
 import { findCorpusMovie, searchFilms, TMDB_POSTER_THUMB } from './filmRequest';
 import { useViewHistory } from './viewHistory';
 import { heCountry, heLanguage } from './locale';
+
+// ---- קוד שנטען רק כשצריך ----
+// המודלים, עמוד התיאוריה ועמוד הניהול לא נמצאים בחבילה הראשונה: כל אחד
+// נטען בבקשה נפרדת ברגע הפתיחה שלו. משאיר את הטעינה הראשונה קלה יותר.
+const WeightsSettingsModal = lazy(() => import('./components/WeightsSettingsModal'));
+const RatingSuggestionModal = lazy(() => import('./components/RatingSuggestionModal'));
+const TheoryPage = lazy(() => import('./components/TheoryPage'));
+const FilmRequestModal = lazy(() => import('./components/FilmRequestModal'));
+const InCorpusModal = lazy(() =>
+  import('./components/FilmRequestModal').then((m) => ({ default: m.InCorpusModal }))
+);
+const AdminRequests = lazy(() => import('./components/AdminRequests'));
 
 // האזור האישי (כניסה, דירוג אישי, ייבוא מועדפים) מתארח באפליקציית user-area.
 const ACCOUNT_URL = 'https://user-area.cinema-dna.pages.dev';
@@ -878,7 +885,13 @@ function App() {
             if (!prev || !prev.movie || prev.movie.orig_id !== targetId) return prev;
             return {
               ...prev,
-              movie: { ...prev.movie, ...targetDna, dna: targetDna, dnaReady: true },
+              movie: {
+                ...prev.movie,
+                ...(data.target.detail || {}),
+                ...targetDna,
+                dna: targetDna,
+                dnaReady: true,
+              },
             };
           });
         }
@@ -2044,7 +2057,11 @@ function App() {
   );
 
   if (currentPage === 'admin') {
-    return <AdminRequests filmsCount={allMovies.length} />;
+    return (
+      <Suspense fallback={null}>
+        <AdminRequests filmsCount={allMovies.length} />
+      </Suspense>
+    );
   }
 
   return (
@@ -2303,12 +2320,14 @@ function App() {
       </header>
 
             {currentPage === 'theory' ? (
-        <TheoryPage
-          onBack={() => {
-            navigateToPage('home');
-            window.scrollTo({ top: 0 });
-          }}
-        />
+        <Suspense fallback={null}>
+          <TheoryPage
+            onBack={() => {
+              navigateToPage('home');
+              window.scrollTo({ top: 0 });
+            }}
+          />
+        </Suspense>
       ) : (
       <>
       {/* MAIN GRID */}
@@ -3066,6 +3085,7 @@ function App() {
         </div>
       )}
 
+      <Suspense fallback={null}>
       <RatingSuggestionModal
         key={selectedMovie ? selectedMovie.movie.id : 'none'}
         isOpen={isSuggestOpen && !!selectedMovie}
@@ -3106,6 +3126,7 @@ function App() {
         setWeights={setWeights}
         onReset={() => setWeights(DEFAULT_WEIGHTS)}
       />
+      </Suspense>
 
       {showBackToTop && (
         <button

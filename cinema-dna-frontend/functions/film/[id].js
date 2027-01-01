@@ -2,7 +2,7 @@
 // עמוד סרט אמיתי — HTML עם כותרת, תיאור, canonical וקישורים פנימיים.
 // זה מה שהופך את הקטלוג מ"עמוד אחד" ל-2,770 עמודים שגוגל יכול לסרוק.
 
-import { getCatalog } from "../../lib/corpus.js";
+import { getCatalogFilms } from "../../lib/corpus.js";
 import { renderFilm, filmTitle, esc } from "../../lib/film-page.js";
 import { edgeCache, readEdge, storeEdge } from "../../lib/edge-cache.js";
 
@@ -11,17 +11,10 @@ let filmsCache = null;
 
 async function films(env) {
   if (filmsCache) return filmsCache;
-  const raw = await getCatalog(env);
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw);
-    const list = Array.isArray(parsed) ? parsed : parsed.films;
-    if (!Array.isArray(list) || !list.length) return null;
-    filmsCache = list;
-    return list;
-  } catch {
-    return null;
-  }
+  const list = await getCatalogFilms(env);
+  if (!Array.isArray(list) || !list.length) return null;
+  filmsCache = list;
+  return list;
 }
 
 function notFound() {

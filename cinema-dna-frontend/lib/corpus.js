@@ -94,12 +94,12 @@ async function fromD1(env) {
   };
 }
 
-let catalogCache = null;
+let catalogState = null; // { at, films, details, publicJson }
 
-/**
- * הקטלוג הפומבי (מטא-דאטה בלבד, בלי ציונים) יושב ב-KV ומגיע דרך /api/catalog.
- * כך אין קובץ של 2MB בריפו, וכל עדכון קורפוס לא מחייב קומיט.
- */
+// שדות הפירוט הכבדים: description, themes, wiki_url. הם 39% מגודל הקטלוג
+// (1.17MB מתוך 2.99MB) ואין בהם שימוש אלא בסרט שנפתח — אז הם לא יורדים
+// בטעינה הראשונה. הם נשלחים יחד עם הציונים ב-/api/rank (target.detail)
+// וב-/api/film/:id. הרשימה כאן היא מקור האמת גם לבדיקה tools/verify_catalog.
 // שדות ציונים שאסור שייצאו מהקטלוג הפומבי. ההגנה כאן ולא רק בכלי הפרסום:
 // גל שנכנס ל-KV בלי לעבור דרך publicFilms() לא ידליף ציונים בכל מקרה.
 export const CATALOG_SECRET_FIELDS = [
@@ -111,41 +111,83 @@ export const CATALOG_SECRET_FIELDS = [
   "confidence",
 ];
 
-function sanitizeCatalog(raw) {
+export const CATALOG_DETAIL_FIELDS = ["description", "themes", "wiki_url"];
+
+function splitCatalog(raw) {
   let parsed;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return raw;
+    return null;
   }
   const films = Array.isArray(parsed) ? parsed : parsed.films;
-  if (!Array.isArray(films)) return raw;
-  let touched = false;
-  films.forEach((film) => {
-    if (!film || typeof film !== "object") return;
-    CATALOG_SECRET_FIELDS.forEach((key) => {
-      if (key in film) {
-        delete film[key];
-        touched = true;
+  if (!Array.isArray(films)) return null;
+
+  const details = new Map();
+  const slim = films.map((film) => {
+    if (!film || typeof film !== "object") return film;
+    const copy = { ...film };
+    const detail = {};
+    let has = false;
+    CATALOG_DETAIL_FIELDS.forEach((key) => {
+      if (key in copy) {
+        detail[key] = copy[key];
+        delete copy[key];
+        has = true;
       }
     });
+    if (has) details.set(String(copy.id), detail);
+    // ההגנה כאן ולא רק בכלי הפרסום: גל שנכנס ל-KV בלי לעבור דרך
+    // publicFilms() לא ידליף ציונים בכל מקרה.
+    CATALOG_SECRET_FIELDS.forEach((key) => {
+      delete copy[key];
+    });
+    return copy;
   });
-  if (!touched) return raw;
-  return JSON.stringify(Array.isArray(parsed) ? films : { ...parsed, films });
+
+  const publicJson = Array.isArray(parsed)
+    ? JSON.stringify(slim)
+    : JSON.stringify({ ...parsed, films: slim });
+  return { films, details, publicJson };
 }
 
-export async function getCatalog(env) {
-  if (catalogCache && fresh(catalogCache)) return catalogCache.data;
+/**
+ * הקטלוג הפומבי (מטא-דאטה בלבד, בלי ציונים) יושב ב-KV ומגיע דרך /api/catalog.
+ * קריאה אחת של הבלוב, פירוק אחד, ושלוש תצוגות מאותו פירוק: הקטלוג המצומצם
+ * לדפדפן, רשימת הסרטים המלאה לעמודי הסרט, ומפת הפירוט לפתיחת סרט.
+ */
+async function loadCatalogState(env) {
+  if (catalogState && fresh(catalogState)) return catalogState;
   if (!env.SCORES_KV) return null;
   try {
     const raw = await env.SCORES_KV.get(CATALOG_KEY);
     if (!raw) return null;
-    const clean = sanitizeCatalog(raw);
-    catalogCache = { data: clean, at: Date.now() };
-    return clean;
+    const split = splitCatalog(raw);
+    if (!split) return null;
+    catalogState = { at: Date.now(), ...split };
+    return catalogState;
   } catch {
     return null;
   }
+}
+
+/** הקטלוג הפומבי למשלוח (בלי ציונים, בלי שדות פירוט). */
+export async function getCatalog(env) {
+  const state = await loadCatalogState(env);
+  return state ? state.publicJson : null;
+}
+
+/** רשימת הסרטים המלאה, כולל description/themes/wiki_url — צד שרת בלבד. */
+export async function getCatalogFilms(env) {
+  const state = await loadCatalogState(env);
+  return state ? state.films : null;
+}
+
+/** פירוט הסרט הבודד לפתיחה: description, themes, wiki_url. */
+export async function getFilmDetail(env, id) {
+  const state = await loadCatalogState(env);
+  if (!state) return null;
+  return state.details.get(String(id)) || null;
 }
 
 let modernCache = null;
