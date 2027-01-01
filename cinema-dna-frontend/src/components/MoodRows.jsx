@@ -15,23 +15,43 @@ import FilmCard from './FilmCard';
 // כמה קרוב לקצה המסילה (בפיקסלים) צריך להגיע כדי לבקש את ההמשך.
 const APPEND_THRESHOLD = 480;
 
-function MoodRail({ movies, getImageUrl, onImgError, onSelect, railRef, onScroll }) {
+// מספר השלדים שממלאים שורה שעוד לא נטענה — מספיק כדי למלא את רוחב המסך.
+const SKELETON_CARDS = 6;
+
+function MoodRail({ movies, failed, getImageUrl, onImgError, onSelect, railRef, onScroll }) {
+  // שורה שעוד אין לה כרטיסים (לפני שהנתונים הגיעו, או לפני שהקטלוג נטען) מציירת
+  // שלדים בגודל הכרטיס הסופי. בלי זה השורה הייתה שטוחה ואז קופצת לגובה מלא.
+  const items = movies.length
+    ? movies.map((movie) => ({ movie }))
+    : failed
+      ? []
+      : Array.from({ length: SKELETON_CARDS }, () => ({ movie: null }));
   return (
     <div
       ref={railRef}
       onScroll={onScroll}
       className="mood-rail flex gap-3 sm:gap-4 overflow-x-auto overflow-y-hidden pt-4 md:pt-5"
     >
-      {movies.map((movie) => (
-        <FilmCard
-          movie={movie}
-          className="flex-none w-[112px] sm:w-[124px]"
-          showOscar={false}
-          onSelect={() => onSelect(movie.id)}
-          getImageUrl={getImageUrl}
-          onImgError={onImgError}
-        />
-      ))}
+      {items.map((item, i) =>
+        item.movie ? (
+          <FilmCard
+            key={item.movie.id}
+            movie={item.movie}
+            className="flex-none w-[112px] sm:w-[124px]"
+            showOscar={false}
+            onSelect={() => onSelect(item.movie.id)}
+            getImageUrl={getImageUrl}
+            onImgError={onImgError}
+          />
+        ) : (
+          <FilmCard
+            key={`skeleton-${i}`}
+            placeholder
+            movie={{}}
+            className="flex-none w-[112px] sm:w-[124px]"
+          />
+        )
+      )}
     </div>
   );
 }
@@ -124,6 +144,7 @@ function MoodRow({ index, name, movieById, fetchRow, getImageUrl, onImgError, on
 
       <MoodRail
         movies={cards}
+        failed={failed && !loading}
         getImageUrl={getImageUrl}
         onImgError={onImgError}
         onSelect={onSelect}

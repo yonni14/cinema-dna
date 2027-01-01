@@ -27,7 +27,23 @@ export default function FilmCard({
   getImageUrl,
   onImgError,
   className = '',
+  placeholder = false,
 }) {
+  // שלד בגודל הסופי: השורה שומרת על הגובה שלה לפני שהנתונים והפוסטרים מגיעים,
+  // כך שהגלילה לא קופצת כששורה נטענת.
+  if (placeholder) {
+    return (
+      <article aria-hidden="true" className={`group flex flex-col ${className}`}>
+        <div className="relative aspect-[2/3] w-full border border-[#DCD7CE] bg-[#EFECE4] animate-pulse" />
+        <div className="pt-2.5 space-y-1 h-24">
+          <div className="h-[10px] w-2/3 rounded-sm bg-[#E7E3DA] animate-pulse" />
+          <div className="h-[16px] w-full rounded-sm bg-[#E7E3DA] animate-pulse" />
+          <div className="h-[12px] w-4/5 rounded-sm bg-[#E7E3DA] animate-pulse" />
+          <div className="h-[10px] w-1/2 rounded-sm bg-[#E7E3DA] animate-pulse" />
+        </div>
+      </article>
+    );
+  }
   return (
     <article
       onClick={onSelect}
