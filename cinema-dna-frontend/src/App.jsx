@@ -2271,9 +2271,12 @@ function App() {
               </div>
             )}
           </div>
-          <button
-            type="button"
-            onClick={() => {
+          {/* קישור אמיתי ולא כפתור: גוגל צריך <a href> כדי לגלות את /theory */}
+          <a
+            href={currentPage === 'theory' ? '/' : '/theory'}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
               navigateToPage(currentPage === 'theory' ? 'home' : 'theory');
               window.scrollTo({ top: 0 });
             }}
@@ -2281,7 +2284,7 @@ function App() {
             aria-pressed={currentPage === 'theory'}
           >
             {currentPage === 'theory' ? '[ חזרה לסרטים ]' : '[ מאחורי הסינון ]'}
-          </button>
+          </a>
 
           <button
             type="button"
