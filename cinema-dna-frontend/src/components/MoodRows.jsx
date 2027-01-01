@@ -58,15 +58,20 @@ function useSmoothWheel(railRef) {
   }, [railRef]);
 }
 
-function MoodRail({ movies, failed, getImageUrl, onImgError, onSelect, railRef, onScroll }) {
+function MoodRail({ movies, total, failed, getImageUrl, onImgError, onSelect, railRef, onScroll }) {
   useSmoothWheel(railRef);
-  // שורה שעוד אין לה כרטיסים (לפני שהנתונים הגיעו, או לפני שהקטלוג נטען) מציירת
-  // שלדים בגודל הכרטיס הסופי. בלי זה השורה הייתה שטוחה ואז קופצת לגובה מלא.
-  const items = movies.length
-    ? movies.map((movie) => ({ movie }))
+  // רוחב המסילה קבוע מראש: אחרי העמוד הראשון יודעים כמה סרטים יש בשורה, וממלאים
+  // את החסר בשלדים באותו רוחב כרטיס. כך הוספת כרטיסים בהמשך לא משנה את
+  // scrollWidth ולא מזיזה את הכרטיסים הגלויים.
+  const placeholders = movies.length
+    ? Math.max(0, (typeof total === 'number' ? total : movies.length) - movies.length)
     : failed
-      ? []
-      : Array.from({ length: SKELETON_CARDS }, () => ({ movie: null }));
+      ? 0
+      : SKELETON_CARDS;
+  const items = [
+    ...movies.map((movie) => ({ movie })),
+    ...Array.from({ length: placeholders }, () => ({ movie: null })),
+  ];
   return (
     <div
       ref={railRef}
@@ -192,6 +197,7 @@ function MoodRow({ index, name, movieById, fetchRow, getImageUrl, onImgError, on
 
       <MoodRail
         movies={cards}
+        total={total}
         failed={failed && !loading}
         getImageUrl={getImageUrl}
         onImgError={onImgError}
