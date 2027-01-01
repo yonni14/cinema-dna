@@ -3086,15 +3086,18 @@ function App() {
       )}
 
       <Suspense fallback={null}>
+      {isSuggestOpen && !!selectedMovie && (
       <RatingSuggestionModal
-        key={selectedMovie ? selectedMovie.movie.id : 'none'}
-        isOpen={isSuggestOpen && !!selectedMovie}
+        key={selectedMovie.movie.id}
+        isOpen
         onClose={() => setIsSuggestOpen(false)}
-        movie={selectedMovie ? selectedMovie.movie : null}
+        movie={selectedMovie.movie}
         schema={schema}
       />
+      )}
 
       {/* FILM REQUEST MODALS */}
+      {requestOpen && (
       <FilmRequestModal
         isOpen={requestOpen}
         onClose={() => {
@@ -3107,7 +3110,9 @@ function App() {
         allMovies={allMovies}
         onOpenCorpus={(movie) => setCorpusTarget(movie)}
       />
+      )}
 
+      {corpusTarget && (
       <InCorpusModal
         movie={corpusTarget}
         onClose={() => setCorpusTarget(null)}
@@ -3116,8 +3121,10 @@ function App() {
           handleMovieSelect(movie.id);
         }}
       />
+      )}
 
       {/* WEIGHTS MODAL */}
+      {isSettingsOpen && (
       <WeightsSettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
@@ -3126,6 +3133,7 @@ function App() {
         setWeights={setWeights}
         onReset={() => setWeights(DEFAULT_WEIGHTS)}
       />
+      )}
       </Suspense>
 
       {showBackToTop && (
